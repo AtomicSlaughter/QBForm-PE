@@ -109,12 +109,37 @@ TYPE EdToolbarBtn
     Label AS STRING * 18
 END TYPE
 
+' Editor / Program UI Theme Palette (independent of the Form's theme!)
+TYPE EdUiPalette
+    WorkspaceBg AS _UNSIGNED LONG
+    WorkspaceDot AS _UNSIGNED LONG
+    BarBg AS _UNSIGNED LONG
+    PanelBg AS _UNSIGNED LONG
+    Border AS _UNSIGNED LONG
+    BtnBg AS _UNSIGNED LONG
+    BtnHover AS _UNSIGNED LONG
+    BtnBorder AS _UNSIGNED LONG
+    BtnText AS _UNSIGNED LONG
+    RowBg AS _UNSIGNED LONG
+    RowHover AS _UNSIGNED LONG
+    RowActive AS _UNSIGNED LONG
+    RowActiveText AS _UNSIGNED LONG
+    InputBg AS _UNSIGNED LONG
+    InputEditBg AS _UNSIGNED LONG
+    TextPrimary AS _UNSIGNED LONG
+    TextMuted AS _UNSIGNED LONG
+    StatusBg AS _UNSIGNED LONG
+    ShadowCol AS _UNSIGNED LONG
+END TYPE
+
 DIM SHARED EdToolBtns(1 TO 10) AS EdToolbarBtn
 DIM SHARED EdCtrlNames(1 TO 12) AS STRING
 DIM SHARED EdCtrlCounters(1 TO 12) AS INTEGER
 DIM SHARED EdFullScreen AS INTEGER
 DIM SHARED EdSavedWinW AS INTEGER
 DIM SHARED EdSavedWinH AS INTEGER
+DIM SHARED EdThemeId AS INTEGER
+DIM SHARED EdPal AS EdUiPalette
 
 ' Mouse State for Editor
 DIM SHARED EdMX AS INTEGER
@@ -185,6 +210,9 @@ SUB Ed_Init
     EdToolBtns(8).X = 666: EdToolBtns(8).W = 72:  EdToolBtns(8).Label = "Delete"
     EdToolBtns(9).X = 744: EdToolBtns(9).W = 86:  EdToolBtns(9).Label = "Code: OFF"
     EdToolBtns(10).X = 836: EdToolBtns(10).W = 94: EdToolBtns(10).Label = "Fullscreen"
+
+    ' Apply default Dark theme to the Editor UI
+    Ed_ApplyEditorTheme THEME_DARK
 
     ' Initialize floating Built-In QB64-PE IDE window
     EdShowCodeWin = 0
@@ -269,7 +297,6 @@ END SUB
 
 SUB Ed_HandleResize
     IF _RESIZE THEN
-        IF EdFullScreen THEN EXIT SUB
         DIM nw AS INTEGER, nh AS INTEGER, newScr AS LONG, oldScr AS LONG
         nw = _RESIZEWIDTH
         nh = _RESIZEHEIGHT
@@ -501,7 +528,7 @@ SUB Ed_ClickToolbar (mx AS INTEGER, my AS INTEGER)
                 CASE 5
                     EdSnapGrid = NOT EdSnapGrid
                     IF EdSnapGrid THEN EdToolBtns(5).Label = "Grid: ON" ELSE EdToolBtns(5).Label = "Grid: OFF"
-                CASE 6: Ed_ActionCycleTheme
+                CASE 6: Ed_ActionCycleEditorTheme
                 CASE 7: Ed_ActionDuplicate
                 CASE 8: Ed_ActionDelete
                 CASE 9
@@ -967,7 +994,7 @@ SUB Ed_ClickProperties (mx AS INTEGER, my AS INTEGER)
             CASE 1: EdEditPropIdx = 1: EdEditBuf = RTRIM$(GUI_Form.Title)
             CASE 2: EdEditPropIdx = 2: EdEditBuf = _TRIM$(STR$(GUI_Form.Width))
             CASE 3: EdEditPropIdx = 3: EdEditBuf = _TRIM$(STR$(GUI_Form.Height))
-            CASE 4: Ed_ActionCycleTheme
+            CASE 4: Ed_ActionCycleFormTheme
             CASE 5: GUI_Form.Resizable = NOT GUI_Form.Resizable
             CASE 6: GUI_Form.TopMost = NOT GUI_Form.TopMost
         END SELECT
@@ -1188,7 +1215,6 @@ SUB Ed_ActionOpen
     EdCurrentFile = Ed_StripExt$(fn)
     EdSelectedId = 0
     Ed_CenterFormInCanvas
-    Ed_SyncThemeBtnLabel
 
     ' Load companion .bas file into the Built-In IDE if it exists
     DIM basFile AS STRING
@@ -1353,19 +1379,89 @@ SUB Ed_ActionTogglePreview
     END IF
 END SUB
 
-SUB Ed_ActionCycleTheme
+SUB Ed_ApplyEditorTheme (tId AS INTEGER)
+    EdThemeId = tId
+    SELECT CASE tId
+        CASE THEME_LIGHT
+            EdPal.WorkspaceBg = _RGB32(226, 232, 240)
+            EdPal.WorkspaceDot = _RGB32(190, 200, 214)
+            EdPal.BarBg = _RGB32(241, 245, 249)
+            EdPal.PanelBg = _RGB32(248, 250, 252)
+            EdPal.Border = _RGB32(203, 213, 225)
+            EdPal.BtnBg = _RGB32(226, 232, 240)
+            EdPal.BtnHover = _RGB32(203, 213, 225)
+            EdPal.BtnBorder = _RGB32(148, 163, 184)
+            EdPal.BtnText = _RGB32(15, 23, 42)
+            EdPal.RowBg = _RGB32(238, 242, 247)
+            EdPal.RowHover = _RGB32(219, 228, 240)
+            EdPal.RowActive = _RGB32(37, 99, 235)
+            EdPal.RowActiveText = _RGB32(255, 255, 255)
+            EdPal.InputBg = _RGB32(255, 255, 255)
+            EdPal.InputEditBg = _RGB32(239, 246, 255)
+            EdPal.TextPrimary = _RGB32(15, 23, 42)
+            EdPal.TextMuted = _RGB32(71, 85, 105)
+            EdPal.StatusBg = _RGB32(241, 245, 249)
+            EdPal.ShadowCol = _RGB32(148, 163, 184)
+            EdToolBtns(6).Label = "Theme: Light"
+
+        CASE THEME_CLASSIC
+            EdPal.WorkspaceBg = _RGB32(128, 128, 128)
+            EdPal.WorkspaceDot = _RGB32(150, 150, 150)
+            EdPal.BarBg = _RGB32(192, 192, 192)
+            EdPal.PanelBg = _RGB32(192, 192, 192)
+            EdPal.Border = _RGB32(128, 128, 128)
+            EdPal.BtnBg = _RGB32(212, 208, 200)
+            EdPal.BtnHover = _RGB32(230, 226, 218)
+            EdPal.BtnBorder = _RGB32(96, 96, 96)
+            EdPal.BtnText = _RGB32(0, 0, 0)
+            EdPal.RowBg = _RGB32(212, 208, 200)
+            EdPal.RowHover = _RGB32(228, 224, 216)
+            EdPal.RowActive = _RGB32(0, 0, 128)
+            EdPal.RowActiveText = _RGB32(255, 255, 255)
+            EdPal.InputBg = _RGB32(255, 255, 255)
+            EdPal.InputEditBg = _RGB32(255, 255, 224)
+            EdPal.TextPrimary = _RGB32(0, 0, 0)
+            EdPal.TextMuted = _RGB32(64, 64, 64)
+            EdPal.StatusBg = _RGB32(192, 192, 192)
+            EdPal.ShadowCol = _RGB32(64, 64, 64)
+            EdToolBtns(6).Label = "Theme: Win95"
+
+        CASE ELSE ' THEME_DARK
+            EdPal.WorkspaceBg = _RGB32(13, 16, 22)
+            EdPal.WorkspaceDot = _RGB32(28, 34, 46)
+            EdPal.BarBg = _RGB32(22, 27, 36)
+            EdPal.PanelBg = _RGB32(20, 24, 33)
+            EdPal.Border = _RGB32(45, 55, 72)
+            EdPal.BtnBg = _RGB32(36, 44, 58)
+            EdPal.BtnHover = _RGB32(56, 70, 94)
+            EdPal.BtnBorder = _RGB32(71, 85, 105)
+            EdPal.BtnText = _RGB32(241, 245, 249)
+            EdPal.RowBg = _RGB32(28, 34, 46)
+            EdPal.RowHover = _RGB32(40, 49, 66)
+            EdPal.RowActive = _RGB32(37, 99, 235)
+            EdPal.RowActiveText = _RGB32(255, 255, 255)
+            EdPal.InputBg = _RGB32(18, 22, 30)
+            EdPal.InputEditBg = _RGB32(15, 23, 42)
+            EdPal.TextPrimary = _RGB32(241, 245, 249)
+            EdPal.TextMuted = _RGB32(148, 163, 184)
+            EdPal.StatusBg = _RGB32(17, 21, 29)
+            EdPal.ShadowCol = _RGB32(6, 8, 12)
+            EdToolBtns(6).Label = "Theme: Dark"
+    END SELECT
+END SUB
+
+SUB Ed_ActionCycleEditorTheme
+    DIM nextTheme AS INTEGER
+    nextTheme = (EdThemeId + 1) MOD 3
+    Ed_ApplyEditorTheme nextTheme
+    EdStatusMsg = "Editor Theme: " + RTRIM$(EdToolBtns(6).Label)
+END SUB
+
+SUB Ed_ActionCycleFormTheme
     DIM nextTheme AS INTEGER
     nextTheme = (GUI_Form.ThemeId + 1) MOD 3
     GUI_SetTheme nextTheme
-    Ed_SyncThemeBtnLabel
-END SUB
-
-SUB Ed_SyncThemeBtnLabel
-    SELECT CASE GUI_Form.ThemeId
-        CASE THEME_DARK:    EdToolBtns(6).Label = "Theme: Dark"
-        CASE THEME_LIGHT:   EdToolBtns(6).Label = "Theme: Light"
-        CASE THEME_CLASSIC: EdToolBtns(6).Label = "Theme: Win95"
-    END SELECT
+    EdStatusMsg = "Form Theme updated"
 END SUB
 
 SUB Ed_ActionDuplicate
@@ -1397,44 +1493,21 @@ SUB Ed_ActionDelete
 END SUB
 
 SUB Ed_ActionToggleFullScreen
-    DIM targetW AS INTEGER, targetH AS INTEGER, newScr AS LONG, oldScr AS LONG
-    EdFullScreen = NOT EdFullScreen
-    IF EdFullScreen THEN
-        EdSavedWinW = EdWinW
-        EdSavedWinH = EdWinH
-        targetW = _DESKTOPWIDTH
-        targetH = _DESKTOPHEIGHT
-        IF targetW < 900 THEN targetW = 1280
-        IF targetH < 560 THEN targetH = 760
-        oldScr = EdScreen
-        newScr = _NEWIMAGE(targetW, targetH, 32)
-        SCREEN newScr
-        IF oldScr < -1 THEN _FREEIMAGE oldScr
-        EdScreen = newScr
-        EdWinW = targetW
-        EdWinH = targetH
-        _FULLSCREEN _SQUAREPIXELS
+    IF EdFullScreen = 0 THEN
+        _FULLSCREEN
+        EdFullScreen = -1
         EdToolBtns(10).Label = "Windowed"
-        Ed_CenterFormInCanvas
-        EdStatusMsg = "Fullscreen ON (" + _TRIM$(STR$(EdWinW)) + "x" + _TRIM$(STR$(EdWinH)) + ") - Click 'Windowed' or press F11 to exit"
+        EdStatusMsg = "Fullscreen ON - Click 'Windowed' or press F11 to exit"
     ELSE
         _FULLSCREEN _OFF
-        targetW = EdSavedWinW
-        targetH = EdSavedWinH
-        IF targetW < 900 THEN targetW = 1280
-        IF targetH < 560 THEN targetH = 760
-        oldScr = EdScreen
-        newScr = _NEWIMAGE(targetW, targetH, 32)
-        SCREEN newScr
-        IF oldScr < -1 THEN _FREEIMAGE oldScr
-        EdScreen = newScr
-        EdWinW = targetW
-        EdWinH = targetH
-        Win_SetWindowResizable -1
+        EdFullScreen = 0
         EdToolBtns(10).Label = "Fullscreen"
-        Ed_CenterFormInCanvas
-        EdStatusMsg = "Returned to Windowed Mode (" + _TRIM$(STR$(EdWinW)) + "x" + _TRIM$(STR$(EdWinH)) + ")"
+        EdStatusMsg = "Returned to Windowed Mode"
     END IF
+    _DELAY 0.05
+    Ed_HandleResize
+    Ed_Render
+    _DISPLAY
 END SUB
 
 ' =============================================================================
@@ -1442,7 +1515,7 @@ END SUB
 ' =============================================================================
 SUB Ed_Render
     ' Workspace background
-    CLS , _RGB32(15, 18, 24)
+    CLS , EdPal.WorkspaceBg
 
     ' --- 1. CENTER CANVAS WORKSPACE ---
     DIM canvasX1 AS INTEGER, canvasX2 AS INTEGER, canvasY1 AS INTEGER, canvasY2 AS INTEGER
@@ -1450,77 +1523,83 @@ SUB Ed_Render
     canvasX2 = EdWinW - ED_PROPS_W - 1
     canvasY1 = ED_TOOLBAR_H
     canvasY2 = EdWinH - ED_STATUS_H - 1
-    LINE (canvasX1, canvasY1)-(canvasX2, canvasY2), _RGB32(13, 16, 22), BF
+    LINE (canvasX1, canvasY1)-(canvasX2, canvasY2), EdPal.WorkspaceBg, BF
 
     ' Subtle workspace dot background
     DIM gx AS INTEGER, gy AS INTEGER
     FOR gy = canvasY1 + 16 TO canvasY2 STEP 24
         FOR gx = canvasX1 + 16 TO canvasX2 STEP 24
-            PSET (gx, gy), _RGB32(28, 34, 46)
+            PSET (gx, gy), EdPal.WorkspaceDot
         NEXT gx
     NEXT gy
 
     ' --- 2. TOP TOOLBAR ---
-    LINE (0, 0)-(EdWinW - 1, ED_TOOLBAR_H - 1), _RGB32(22, 27, 36), BF
-    LINE (0, ED_TOOLBAR_H - 1)-(EdWinW - 1, ED_TOOLBAR_H - 1), _RGB32(45, 55, 72)
+    LINE (0, 0)-(EdWinW - 1, ED_TOOLBAR_H - 1), EdPal.BarBg, BF
+    LINE (0, ED_TOOLBAR_H - 1)-(EdWinW - 1, ED_TOOLBAR_H - 1), EdPal.Border
 
-    DIM i AS INTEGER, btnBg AS _UNSIGNED LONG
+    DIM i AS INTEGER, btnBg AS _UNSIGNED LONG, btnFg AS _UNSIGNED LONG
     FOR i = 1 TO 10
-        btnBg = _RGB32(36, 44, 58)
-        IF i = 3 THEN btnBg = _RGB32(37, 99, 235)
-        IF i = 4 AND EdPreviewMode THEN btnBg = _RGB32(22, 163, 74)
-        IF i = 9 AND EdShowCodeWin THEN btnBg = _RGB32(14, 116, 144)
-        IF i = 10 AND EdFullScreen THEN btnBg = _RGB32(109, 40, 217)
+        btnBg = EdPal.BtnBg
+        btnFg = EdPal.BtnText
+        IF i = 3 THEN btnBg = _RGB32(37, 99, 235): btnFg = _RGB32(255, 255, 255)
+        IF i = 4 AND EdPreviewMode THEN btnBg = _RGB32(22, 163, 74): btnFg = _RGB32(255, 255, 255)
+        IF i = 9 AND EdShowCodeWin THEN btnBg = _RGB32(14, 116, 144): btnFg = _RGB32(255, 255, 255)
+        IF i = 10 AND EdFullScreen THEN btnBg = _RGB32(109, 40, 217): btnFg = _RGB32(255, 255, 255)
         IF EdMX >= EdToolBtns(i).X AND EdMX <= EdToolBtns(i).X + EdToolBtns(i).W AND EdMY >= 6 AND EdMY <= 35 THEN
-            btnBg = _RGB32(56, 70, 94)
+            IF btnFg = EdPal.BtnText THEN btnBg = EdPal.BtnHover
         END IF
         LINE (EdToolBtns(i).X, 6)-(EdToolBtns(i).X + EdToolBtns(i).W, 35), btnBg, BF
-        LINE (EdToolBtns(i).X, 6)-(EdToolBtns(i).X + EdToolBtns(i).W, 35), _RGB32(71, 85, 105), B
-        GUI_DrawTextClipped EdToolBtns(i).X + 4, 13, EdToolBtns(i).W - 8, RTRIM$(EdToolBtns(i).Label), _RGB32(241, 245, 249), ALIGN_CENTER
+        LINE (EdToolBtns(i).X, 6)-(EdToolBtns(i).X + EdToolBtns(i).W, 35), EdPal.BtnBorder, B
+        GUI_DrawTextClipped EdToolBtns(i).X + 4, 13, EdToolBtns(i).W - 8, RTRIM$(EdToolBtns(i).Label), btnFg, ALIGN_CENTER
     NEXT i
 
-    GUI_DrawTextClipped EdWinW - 260, 13, 248, "QBForm-PE v1.0 (Pure QB64-PE)", _RGB32(148, 163, 184), ALIGN_RIGHT
+    GUI_DrawTextClipped EdWinW - 260, 13, 248, "QBForm-PE v1.0 (Pure QB64-PE)", EdPal.TextMuted, ALIGN_RIGHT
 
     ' --- 3. LEFT TOOLBOX PANEL (with Base64-decoded PNG icons!) ---
-    LINE (0, ED_TOOLBAR_H)-(ED_TOOLBOX_W - 1, EdWinH - ED_STATUS_H - 1), _RGB32(20, 24, 33), BF
-    LINE (ED_TOOLBOX_W - 1, ED_TOOLBAR_H)-(ED_TOOLBOX_W - 1, EdWinH - ED_STATUS_H - 1), _RGB32(45, 55, 72)
-    GUI_DrawTextClipped 12, ED_TOOLBAR_H + 10, ED_TOOLBOX_W - 24, "TOOLBOX (Base64)", _RGB32(148, 163, 184), ALIGN_LEFT
+    LINE (0, ED_TOOLBAR_H)-(ED_TOOLBOX_W - 1, EdWinH - ED_STATUS_H - 1), EdPal.PanelBg, BF
+    LINE (ED_TOOLBOX_W - 1, ED_TOOLBAR_H)-(ED_TOOLBOX_W - 1, EdWinH - ED_STATUS_H - 1), EdPal.Border
+    GUI_DrawTextClipped 12, ED_TOOLBAR_H + 10, ED_TOOLBOX_W - 24, "TOOLBOX (Base64)", EdPal.TextMuted, ALIGN_LEFT
 
-    DIM ty AS INTEGER
+    DIM ty AS INTEGER, rowFg AS _UNSIGNED LONG
     ty = ED_TOOLBAR_H + 34
     ' Pointer Tool
     IF EdActiveTool = 0 THEN
-        LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), _RGB32(37, 99, 235), BF
+        LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), EdPal.RowActive, BF
+        rowFg = EdPal.RowActiveText
     ELSE
-        LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), _RGB32(30, 36, 48), BF
+        LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), EdPal.RowBg, BF
+        rowFg = EdPal.TextPrimary
     END IF
-    GUI_DrawTextClipped 20, ty + 8, ED_TOOLBOX_W - 36, "Pointer (Select)", _RGB32(241, 245, 249), ALIGN_LEFT
+    GUI_DrawTextClipped 20, ty + 8, ED_TOOLBOX_W - 36, "Pointer (Select)", rowFg, ALIGN_LEFT
 
     ' 12 Control Tools with Base64-decoded 16x16 icons
     ty = ty + 40
     FOR i = 1 TO 12
         IF EdActiveTool = i THEN
-            LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), _RGB32(37, 99, 235), BF
+            LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), EdPal.RowActive, BF
+            rowFg = EdPal.RowActiveText
         ELSEIF EdMX < ED_TOOLBOX_W AND EdMY >= ty AND EdMY <= ty + 30 THEN
-            LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), _RGB32(40, 49, 66), BF
+            LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), EdPal.RowHover, BF
+            rowFg = EdPal.TextPrimary
         ELSE
-            LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), _RGB32(28, 34, 46), BF
+            LINE (8, ty)-(ED_TOOLBOX_W - 10, ty + 30), EdPal.RowBg, BF
+            rowFg = EdPal.TextPrimary
         END IF
         IF GUI_ToolboxIcon(i) < -1 THEN
             _PUTIMAGE (16, ty + 7), GUI_ToolboxIcon(i)
         END IF
-        GUI_DrawTextClipped 40, ty + 8, ED_TOOLBOX_W - 52, EdCtrlNames(i), _RGB32(226, 232, 240), ALIGN_LEFT
+        GUI_DrawTextClipped 40, ty + 8, ED_TOOLBOX_W - 52, EdCtrlNames(i), rowFg, ALIGN_LEFT
         ty = ty + 34
     NEXT i
 
     ' --- 4. RIGHT PROPERTIES INSPECTOR ---
     DIM px AS INTEGER
     px = EdWinW - ED_PROPS_W
-    LINE (px, ED_TOOLBAR_H)-(EdWinW - 1, EdWinH - ED_STATUS_H - 1), _RGB32(20, 24, 33), BF
-    LINE (px, ED_TOOLBAR_H)-(px, EdWinH - ED_STATUS_H - 1), _RGB32(45, 55, 72)
+    LINE (px, ED_TOOLBAR_H)-(EdWinW - 1, EdWinH - ED_STATUS_H - 1), EdPal.PanelBg, BF
+    LINE (px, ED_TOOLBAR_H)-(px, EdWinH - ED_STATUS_H - 1), EdPal.Border
 
     IF EdSelectedId = 0 THEN
-        GUI_DrawTextClipped px + 12, ED_TOOLBAR_H + 10, ED_PROPS_W - 24, "PROPERTIES :: FORM", _RGB32(148, 163, 184), ALIGN_LEFT
+        GUI_DrawTextClipped px + 12, ED_TOOLBAR_H + 10, ED_PROPS_W - 24, "PROPERTIES :: FORM", EdPal.TextMuted, ALIGN_LEFT
         Ed_DrawPropRow px, 1, "Title", RTRIM$(GUI_Form.Title)
         Ed_DrawPropRow px, 2, "Width", _TRIM$(STR$(GUI_Form.Width))
         Ed_DrawPropRow px, 3, "Height", _TRIM$(STR$(GUI_Form.Height))
@@ -1534,7 +1613,7 @@ SUB Ed_Render
         Ed_DrawPropRow px, 5, "Resizable", Ed_BoolStr$(GUI_Form.Resizable)
         Ed_DrawPropRow px, 6, "TopMost", Ed_BoolStr$(GUI_Form.TopMost)
     ELSEIF GUI_ValidId%(EdSelectedId) THEN
-        GUI_DrawTextClipped px + 12, ED_TOOLBAR_H + 10, ED_PROPS_W - 24, "PROPERTIES :: " + UCASE$(EdCtrlNames(GUI_Controls(EdSelectedId).CtrlType)), _RGB32(56, 189, 248), ALIGN_LEFT
+        GUI_DrawTextClipped px + 12, ED_TOOLBAR_H + 10, ED_PROPS_W - 24, "PROPERTIES :: " + UCASE$(EdCtrlNames(GUI_Controls(EdSelectedId).CtrlType)), EdPal.RowActive, ALIGN_LEFT
         Ed_DrawPropRow px, 1, "Name", RTRIM$(GUI_Controls(EdSelectedId).Name)
         Ed_DrawPropRow px, 2, "Text", GUI_CtrlText(EdSelectedId)
         Ed_DrawPropRow px, 3, "X", _TRIM$(STR$(GUI_Controls(EdSelectedId).X))
@@ -1555,13 +1634,13 @@ SUB Ed_Render
     ' --- 5. BOTTOM STATUS BAR ---
     DIM sy AS INTEGER
     sy = EdWinH - ED_STATUS_H
-    LINE (0, sy)-(EdWinW - 1, EdWinH - 1), _RGB32(17, 21, 29), BF
-    LINE (0, sy)-(EdWinW - 1, sy), _RGB32(45, 55, 72)
-    GUI_DrawTextClipped 12, sy + 6, EdWinW - 300, EdStatusMsg, _RGB32(203, 213, 225), ALIGN_LEFT
+    LINE (0, sy)-(EdWinW - 1, EdWinH - 1), EdPal.StatusBg, BF
+    LINE (0, sy)-(EdWinW - 1, sy), EdPal.Border
+    GUI_DrawTextClipped 12, sy + 6, EdWinW - 300, EdStatusMsg, EdPal.TextPrimary, ALIGN_LEFT
 
     DIM rightInfo AS STRING
     rightInfo = "Form: " + _TRIM$(STR$(GUI_Form.Width)) + "x" + _TRIM$(STR$(GUI_Form.Height)) + " | Controls: " + _TRIM$(STR$(Ed_CountActiveControls%))
-    GUI_DrawTextClipped EdWinW - 280, sy + 6, 268, rightInfo, _RGB32(148, 163, 184), ALIGN_RIGHT
+    GUI_DrawTextClipped EdWinW - 280, sy + 6, 268, rightInfo, EdPal.TextMuted, ALIGN_RIGHT
 
     ' --- 6. FLOATING FORM & CODE EDITOR WINDOWS (drawn last so they float on top of ANY panel!) ---
     IF EdShowCodeWin AND EdCodeTab = 1 THEN Ed_RebuildFrmPreview
@@ -1578,7 +1657,7 @@ END SUB
 SUB Ed_DrawFormWindow
     DIM gx AS INTEGER, gy AS INTEGER
     ' Drop shadow
-    LINE (EdFormX + 6, EdFormY - ED_TITLEBAR_H + 6)-(EdFormX + GUI_Form.Width + 6, EdFormY + GUI_Form.Height + 6), _RGB32(6, 8, 12), BF
+    LINE (EdFormX + 6, EdFormY - ED_TITLEBAR_H + 6)-(EdFormX + GUI_Form.Width + 6, EdFormY + GUI_Form.Height + 6), EdPal.ShadowCol, BF
 
     ' Simulated Titlebar
     DIM tbCol AS _UNSIGNED LONG
@@ -1608,7 +1687,7 @@ SUB Ed_DrawFormWindow
     END IF
 
     ' Form outer border
-    LINE (EdFormX - 1, EdFormY - ED_TITLEBAR_H - 1)-(EdFormX + GUI_Form.Width, EdFormY + GUI_Form.Height), _RGB32(71, 85, 105), B
+    LINE (EdFormX - 1, EdFormY - ED_TITLEBAR_H - 1)-(EdFormX + GUI_Form.Width, EdFormY + GUI_Form.Height), EdPal.BtnBorder, B
 
     ' Form SE resize grip (Design Mode)
     IF NOT EdPreviewMode THEN
@@ -1645,16 +1724,16 @@ END SUB
 SUB Ed_DrawPropRow (px AS INTEGER, rowIdx AS INTEGER, propLabel AS STRING, propVal AS STRING)
     DIM ry AS INTEGER
     ry = ED_TOOLBAR_H + 34 + (rowIdx - 1) * 28
-    LINE (px + 8, ry)-(EdWinW - 10, ry + 25), _RGB32(28, 34, 46), BF
-    GUI_DrawTextClipped px + 14, ry + 5, 86, propLabel, _RGB32(148, 163, 184), ALIGN_LEFT
+    LINE (px + 8, ry)-(EdWinW - 10, ry + 25), EdPal.RowBg, BF
+    GUI_DrawTextClipped px + 14, ry + 5, 86, propLabel, EdPal.TextMuted, ALIGN_LEFT
 
     IF EdEditPropIdx = rowIdx THEN
-        LINE (px + 104, ry + 1)-(EdWinW - 12, ry + 24), _RGB32(15, 23, 42), BF
+        LINE (px + 104, ry + 1)-(EdWinW - 12, ry + 24), EdPal.InputEditBg, BF
         LINE (px + 104, ry + 1)-(EdWinW - 12, ry + 24), _RGB32(59, 130, 246), B
-        GUI_DrawTextClipped px + 109, ry + 5, ED_PROPS_W - 126, EdEditBuf + "_", _RGB32(255, 255, 255), ALIGN_LEFT
+        GUI_DrawTextClipped px + 109, ry + 5, ED_PROPS_W - 126, EdEditBuf + "_", EdPal.TextPrimary, ALIGN_LEFT
     ELSE
-        LINE (px + 104, ry + 1)-(EdWinW - 12, ry + 24), _RGB32(18, 22, 30), BF
-        GUI_DrawTextClipped px + 109, ry + 5, ED_PROPS_W - 126, propVal, _RGB32(241, 245, 249), ALIGN_LEFT
+        LINE (px + 104, ry + 1)-(EdWinW - 12, ry + 24), EdPal.InputBg, BF
+        GUI_DrawTextClipped px + 109, ry + 5, ED_PROPS_W - 126, propVal, EdPal.TextPrimary, ALIGN_LEFT
     END IF
 END SUB
 
