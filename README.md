@@ -1,22 +1,29 @@
 # QBForm-PE
 
-A visual WYSIWYG GUI Form Editor & Event-Driven UI Framework built **100% in pure QB64-PE**, inspired by **InForm-PE**.
+A visual WYSIWYG GUI Form Designer, Built-In Code IDE, and Event-Driven UI Framework written **100% in pure QB64-PE**, inspired by **InForm-PE**.
 
 ## Key Features
-- **Pure QB64-PE**: Both the visual editor (`qbform_editor.bas`) and the GUI runtime (`lib/qbform.*`) are written entirely in QB64-PE with zero external C++ header dependencies.
+- **100% Pure QB64-PE**: Both the visual editor ([`qbform_editor.bas`](qbform_editor.bas)) and the GUI runtime (`lib/qbform.*`) are written entirely in `OPTION _EXPLICIT` QB64-PE with zero external C++ header dependencies.
 - **Base64-Embedded Controls & Assets**:
   - All 12 toolbox icons and UI control glyphs (checkmark, radio dot, dropdown chevron) are embedded directly as Base64-encoded RGBA PNG strings (`lib/qbform_b64.bi`) and decoded into memory via `_LOADIMAGE(..., 32, "memory")`.
   - Entire forms and all their window controls serialize into a compact **Base64 payload** (`GUI_SaveFormB64$` / `GUI_LoadFormB64`), embedded directly inside your generated `.frm` file.
-- **InForm-Style Project Workflow**: Saving generates `<name>.bi` + `<name>.frm` (self-contained with the full runtime) + `<name>.bas` (your app logic). Re-saving the form updates `.bi` and `.frm` **without overwriting your code in `.bas`**.
+- **100% Built-In Floating QB64-PE IDE** (no separate IDE window):
+  - Toggle **Code** in the toolbar — or **double-click any control** on the Form to jump straight to its `CASE <controlName>` event handler.
+  - Classic QB64-PE syntax highlighting, 4,000-line capacity, horizontal & vertical scrolling, and blinking caret.
+  - **Mouse drag & `Shift+Arrow` text selection**, **`Ctrl+A`** Select All, **Windows Clipboard** (`Ctrl+C` / `Ctrl+X` / `Ctrl+V`), **16-step Undo** (`Ctrl+Z`), and **inline Find bar** (`Ctrl+F`).
+  - **Auto-Casing & Auto-Formatting (`Format`)**: Automatically uppercases QB64-PE keywords and smart-indents block structures (`SUB`, `IF ... THEN`, `SELECT CASE`, `FOR`, `DO`, `WHILE`).
+  - **Non-Destructive `+ Sync`**: Inserts missing control event handlers into `GUI_OnClick` / `GUI_OnChange` without erasing your existing code.
+  - **Headless Syntax `Check` & One-Click `Run F5`**: Runs `qb64pe -z` / `qb64pe -x` silently in the background, highlights any error line in **red** inside the Built-In IDE status bar, or launches your compiled `.exe` immediately.
+- **One-Click Unified Save**: A single **`Save`** button (or **`Ctrl+S`**) opens the native Save File Dialog and writes **`<name>.bas`**, **`<name>.frm`** (self-contained with the full runtime), and **`<name>.bi`** all at once.
+- **Floating Z-Order Windows**: Both the **Form** and the **Built-In IDE** can be dragged anywhere on screen — even on top of panels — with click-to-focus Z-order.
+- **Resizable, Maximizable & Fullscreen Mode**: Resize or maximize the editor freely, or click **`Fullscreen`** (or press **`F11`**) for native desktop-resolution fullscreen editing.
+- **12 Built-In Controls & 3 Themes**: `Button`, `Label`, `TextBox`, `CheckBox`, `RadioButton`, `Frame`, `ListBox`, `DropDown`, `Slider`, `ProgressBar`, `PictureBox`, and `Toggle` — with `Dark Modern`, `Light Clean`, and `Classic Win95` themes plus **Live Preview Mode**.
 - **Native WinAPI Integration (`user32`, `comdlg32`, `kernel32`)**: Native MessageBoxes, Open/Save file dialogs, hardware cursors, Always-On-Top & Resizable window styles, `FlashWindow`, `MessageBeep`, `GetAsyncKeyState`, and `GetSystemMetrics` — with automatic `$IF WIN THEN` cross-platform fallbacks.
-- **12 Built-In Controls**: `Button`, `Label`, `TextBox`, `CheckBox`, `RadioButton`, `Frame`, `ListBox`, `DropDown`, `Slider`, `ProgressBar`, `PictureBox`, and `Toggle`.
-- **100% Built-In Floating QB64-PE IDE**: Toggle **Code** in the toolbar (or double-click any control on the Form!) to open a draggable, resizable, pure QB64-PE IDE right inside the app — complete with QB64-PE syntax highlighting, auto-casing & auto-indent (`Format`), mouse & `Shift+Arrow` text selection, clipboard (`Ctrl+C`/`X`/`V`), `Ctrl+A`, 16-step Undo (`Ctrl+Z`), inline Find (`Ctrl+F`), non-destructive `+ Sync` for control event handlers, headless syntax **`Check`** (`qb64pe -z`) with red error-line highlighting, and one-click **`Run F5`** (`qb64pe -x`)!
-- **Resizable / Maximizable Editor & Live Preview Mode**: Resize or maximize the editor freely and test your form interactively right inside the canvas.
 
 ---
 
 ## Project Structure
-```
+```text
 qbform-pe/
 ├── qbform_editor.bas       # Visual WYSIWYG GUI Editor & Built-In QB64-PE IDE
 ├── lib/
@@ -35,37 +42,49 @@ qbform-pe/
 ---
 
 ## Quick Start in QB64-PE
-1. Extract `qbform-pe` inside your **QB64-PE** folder (either right next to `qb64pe.exe` or as a `qbform-pe\` subfolder inside it — this enables headless **`Check`** and **`Run F5`** directly from the Built-In IDE).
-2. Open `qbform_editor.bas` in **QB64-PE** (v3.4+ recommended) and press **F5** to launch the visual editor (starts with a clean blank project).
-3. Design your form:
+1. Place `qbform-pe` inside your **QB64-PE** folder (either right next to `qb64pe.exe` or as a `qbform-pe\` subfolder inside it — this enables headless **`Check`** and **`Run F5`** directly from the Built-In IDE).
+2. Open `qbform_editor.bas` in **QB64-PE** (v3.4+ recommended) and press **F5** to launch the editor. It opens with a clean, blank **`Untitled Form`** ready for a new project.
+3. **Design your form**:
    - Pick any control in the left **Toolbox** and click the **Form** canvas to place it.
    - Drag controls to move them, or drag any of the 8 resize handles (and the yellow bottom-right Form resize handle).
-   - Drag the Form's titlebar to move the Form anywhere on screen (even on top of panels).
+   - Drag the Form's titlebar to move the Form anywhere on screen.
    - Edit properties inline in the right **Properties Inspector** (press **Enter** to apply). For `ListBox` / `DropDown`, enter pipe-separated items in **`Items (|)`** (e.g. `Red|Green|Blue`).
-   - Click **Preview** in the toolbar to test your form live.
-4. Code & run right inside the **Built-In QB64-PE IDE** (no separate IDE window!):
-   - **Double-click any control** on the Form (or click **Code: OFF** in the toolbar) to open the Built-In IDE and jump straight to its `CASE <controlName>` event handler.
-   - Use **`+ Sync`** (adds missing control handlers without erasing your code), **`Format`** (auto-cases keywords & auto-indents blocks), **`Check`** (headless syntax check with inline red error-line highlight), and **`Run F5`** (headless compile & launch).
-5. Click **Save Form** (or **Export .bas**) to generate a standalone project:
-   - **`my_app.bi`** — Auto-generated declarations, WinAPI bindings, Base64 icons, and `DIM SHARED` control handles.
-   - **`my_app.frm`** — Auto-generated `SUB Form_Init` (Base64-embedded form & controls) + complete GUI runtime.
-   - **`my_app.bas`** — Your application file where you write your event handlers.
+   - Click **`Preview: OFF`** in the toolbar to test your controls live.
+4. **Write code & run inside the Built-In IDE**:
+   - **Double-click any control** on the Form (or click **`Code: OFF`** in the toolbar) to open the Built-In IDE and jump straight to its event handler.
+   - Use **`+ Sync`**, **`Format`**, **`Check`**, and **`Run F5`** directly from the IDE tab bar.
+5. **Save your project**:
+   - Click **`Save`** (or press **`Ctrl+S`**) to choose a filename and save all three files at once:
+     - **`<name>.bas`** — Your application source code and event handlers.
+     - **`<name>.frm`** — Auto-generated `SUB Form_Init` (Base64-embedded form & controls) + complete self-contained GUI runtime.
+     - **`<name>.bi`** — Auto-generated declarations, WinAPI bindings, Base64 icons, and `DIM SHARED` control handles.
+   - Saved projects compile standalone in **QB64-PE** from any folder!
 
-## Editor & Built-In IDE Keyboard Shortcuts
-- **F5**: Save, compile headlessly with `qb64pe.exe -x`, and run your app
-- **Double-Click Control**: Open Built-In IDE & jump straight to its event handler
-- **Ctrl + C / Ctrl + X / Ctrl + V**: Copy / Cut / Paste (Windows clipboard)
-- **Ctrl + Z**: Undo (up to 16 steps)
-- **Ctrl + A**: Select All in Built-In IDE
-- **Ctrl + F**: Inline Find bar (`Enter` = Find Next, `Esc` = close)
-- **Shift + Arrows / Mouse Drag**: Select text in Built-In IDE
-- **Tab / Shift + Tab**: Indent / Outdent 4 spaces
-- **Arrow Keys / Shift + Arrows** (on Form): Nudge selected control by 8px / 1px
-- **Delete**: Delete selected control (or selected text in IDE)
-- **Ctrl + D**: Duplicate selected control
-- **Ctrl + S**: Save project (`.bas` + `.frm` + `.bi`)
-- **Ctrl + E**: Export project (`.bas` + `.frm` + `.bi`)
-- **Esc**: Clear selection / cancel tool / unfocus Built-In IDE
+---
+
+## Toolbar Buttons & Keyboard Shortcuts
+
+### Top Toolbar
+`New` | `Open .frm` | `Save` | `Preview` | `Grid` | `Theme` | `Duplicate` | `Delete` | `Code` | `Fullscreen`
+
+### Keyboard Shortcuts
+| Shortcut | Action |
+|---|---|
+| **F5** | Save, compile headlessly (`qb64pe -x`), and run your app |
+| **F11** | Toggle Fullscreen / Windowed mode |
+| **Double-Click Control** | Open Built-In IDE & jump straight to its event handler |
+| **Ctrl + S** | Open Save dialog and save `.bas` + `.frm` + `.bi` together |
+| **Ctrl + C / X / V** | Copy / Cut / Paste in Built-In IDE (Windows clipboard) |
+| **Ctrl + Z** | Undo in Built-In IDE (up to 16 steps) |
+| **Ctrl + A** | Select All in Built-In IDE |
+| **Ctrl + F** | Toggle inline Find bar (`Enter` = Find Next, `Esc` = close) |
+| **Shift + Arrows / Drag** | Select text in Built-In IDE |
+| **Tab / Shift + Tab** | Indent / Outdent 4 spaces in Built-In IDE |
+| **Arrow Keys** (on Form) | Nudge selected control by 1 grid step (8px) |
+| **Shift + Arrows** (on Form) | Fine nudge selected control by 1px |
+| **Ctrl + D** | Duplicate selected control |
+| **Delete** | Delete selected control (or selected text in Built-In IDE) |
+| **Esc** | Clear selection / cancel tool / unfocus Built-In IDE |
 
 ---
 
@@ -224,7 +243,7 @@ END IF
 
 ### 7. Event Callbacks (In Your `.bas` File)
 
-Every QBForm-PE application implements these five event `SUB`s (automatically scaffolded when you click **Save Form** or **Export .bas**):
+Every QBForm-PE application implements these five event `SUB`s (automatically scaffolded and kept in sync by the Built-In IDE):
 
 ```basic
 SUB GUI_OnLoad
