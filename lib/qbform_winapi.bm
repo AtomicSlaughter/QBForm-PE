@@ -1,0 +1,401 @@
+' =============================================================================
+' QBForm-PE :: WinAPI Wrapper Implementations
+' Pure QB64-PE wrappers around user32, comdlg32, and kernel32
+' =============================================================================
+$INCLUDEONCE
+
+' Native Windows MessageBox (falls back to _MESSAGEBOX on non-Windows)
+FUNCTION Win_MessageBox& (title AS STRING, message AS STRING, flags AS _UNSIGNED LONG)
+$IF WIN THEN
+    DIM t AS STRING, m AS STRING
+    t = title + CHR$(0)
+    m = message + CHR$(0)
+    Win_MessageBox& = WinAPI_MessageBoxA&(_WINDOWHANDLE, m, t, flags)
+$ELSE
+    DIM mbType AS STRING, iconType AS STRING
+    mbType = "ok"
+    IF (flags AND WIN_MB_YESNO) = WIN_MB_YESNO THEN mbType = "yesno"
+    IF (flags AND WIN_MB_OKCANCEL) = WIN_MB_OKCANCEL THEN mbType = "okcancel"
+    iconType = "info"
+    IF (flags AND WIN_MB_ICONERROR) = WIN_MB_ICONERROR THEN iconType = "error"
+    IF (flags AND WIN_MB_ICONWARNING) = WIN_MB_ICONWARNING THEN iconType = "warning"
+    IF (flags AND WIN_MB_ICONQUESTION) = WIN_MB_ICONQUESTION THEN iconType = "question"
+    DIM res AS LONG
+    res = _MESSAGEBOX(title, message, mbType, iconType, 1)
+    IF mbType = "yesno" THEN
+        IF res = 1 THEN Win_MessageBox& = WIN_IDYES ELSE Win_MessageBox& = WIN_IDNO
+    ELSEIF mbType = "okcancel" THEN
+        IF res = 1 THEN Win_MessageBox& = WIN_IDOK ELSE Win_MessageBox& = WIN_IDCANCEL
+    ELSE
+        Win_MessageBox& = WIN_IDOK
+    END IF
+$END IF
+END FUNCTION
+
+' Set the hardware mouse cursor using user32 LoadCursorA + SetCursor
+SUB Win_SetCursor (cursorId AS LONG)
+$IF WIN THEN
+    DIM hCur AS _OFFSET
+    hCur = WinAPI_LoadCursorA%&(0, cursorId)
+    IF hCur <> 0 THEN
+        DIM prevCur AS _OFFSET
+        prevCur = WinAPI_SetCursor%&(hCur)
+    END IF
+$ELSE
+    DIM unused AS LONG
+    unused = cursorId
+$END IF
+END SUB
+
+' Toggle always-on-top window state via user32 SetWindowPos
+SUB Win_SetWindowTopMost (enableTopMost AS INTEGER)
+$IF WIN THEN
+    DIM zOrder AS _OFFSET
+    IF enableTopMost THEN zOrder = WIN_HWND_TOPMOST ELSE zOrder = WIN_HWND_NOTOPMOST
+    DIM ok AS LONG
+    ok = WinAPI_SetWindowPos&(_WINDOWHANDLE, zOrder, 0, 0, 0, 0, WIN_SWP_NOMOVE OR WIN_SWP_NOSIZE)
+$ELSE
+    DIM unused AS INTEGER
+    unused = enableTopMost
+$END IF
+END SUB
+
+' Enable or disable window resizing via user32 GetWindowLongA / SetWindowLongA
+SUB Win_SetWindowResizable (allowResize AS INTEGER)
+$IF WIN THEN
+    DIM curStyle AS LONG, newStyle AS LONG, ok AS LONG
+    curStyle = WinAPI_GetWindowLongA&(_WINDOWHANDLE, WIN_GWL_STYLE)
+    IF allowResize THEN
+        newStyle = curStyle OR WIN_WS_THICKFRAME OR WIN_WS_MAXIMIZEBOX
+    ELSE
+        newStyle = curStyle AND (NOT (WIN_WS_THICKFRAME OR WIN_WS_MAXIMIZEBOX))
+    END IF
+    ok = WinAPI_SetWindowLongA&(_WINDOWHANDLE, WIN_GWL_STYLE, newStyle)
+    ok = WinAPI_SetWindowPos&(_WINDOWHANDLE, 0, 0, 0, 0, 0, WIN_SWP_NOMOVE OR WIN_SWP_NOSIZE OR WIN_SWP_NOZORDER OR WIN_SWP_FRAMECHANGED)
+$ELSE
+    DIM unused AS INTEGER
+    unused = allowResize
+$END IF
+END SUB
+
+' Flash the application taskbar button / titlebar via user32 FlashWindow
+SUB Win_FlashWindow (invert AS INTEGER)
+$IF WIN THEN
+    DIM ok AS LONG
+    ok = WinAPI_FlashWindow&(_WINDOWHANDLE, invert)
+$ELSE
+    DIM unused AS INTEGER
+    unused = invert
+$END IF
+END SUB
+
+' Play a standard Windows alert sound via user32 MessageBeep
+SUB Win_MessageBeep (soundType AS _UNSIGNED LONG)
+$IF WIN THEN
+    DIM ok AS LONG
+    ok = WinAPI_MessageBeep&(soundType)
+$ELSE
+    DIM unused AS _UNSIGNED LONG
+    unused = soundType
+    BEEP
+$END IF
+END SUB
+
+' Query system metrics via user32 GetSystemMetrics
+FUNCTION Win_GetSystemMetric& (metricIndex AS LONG)
+$IF WIN THEN
+    Win_GetSystemMetric& = WinAPI_GetSystemMetrics&(metricIndex)
+$ELSE
+    SELECT CASE metricIndex
+        CASE WIN_SM_CXSCREEN: Win_GetSystemMetric& = _DESKTOPWIDTH
+        CASE WIN_SM_CYSCREEN: Win_GetSystemMetric& = _DESKTOPHEIGHT
+        CASE ELSE: Win_GetSystemMetric& = 0
+    END SELECT
+$END IF
+END FUNCTION
+
+' Check whether a virtual key (Ctrl/Shift/Alt) is currently pressed via user32 GetAsyncKeyState
+FUNCTION Win_IsKeyDown% (vKey AS LONG)
+$IF WIN THEN
+    IF (WinAPI_GetAsyncKeyState%(vKey) AND &H8000) <> 0 THEN
+        Win_IsKeyDown% = -1
+    ELSE
+        Win_IsKeyDown% = 0
+    END IF
+$ELSE
+    SELECT CASE vKey
+        CASE WIN_VK_SHIFT
+            Win_IsKeyDown% = (_KEYDOWN(100304) OR _KEYDOWN(100303))
+        CASE WIN_VK_CONTROL
+            Win_IsKeyDown% = (_KEYDOWN(100306) OR _KEYDOWN(100305))
+        CASE WIN_VK_MENU
+            Win_IsKeyDown% = (_KEYDOWN(100308) OR _KEYDOWN(100307))
+        CASE ELSE
+            Win_IsKeyDown% = 0
+    END SELECT
+$END IF
+END FUNCTION
+
+' Bring the window to the foreground via user32 SetForegroundWindow
+SUB Win_BringToFront
+$IF WIN THEN
+    DIM ok AS LONG
+    ok = WinAPI_SetForegroundWindow&(_WINDOWHANDLE)
+$END IF
+END SUB
+
+' Set native window titlebar text via user32 SetWindowTextA
+SUB Win_SetWindowTitle (caption AS STRING)
+    _TITLE caption
+$IF WIN THEN
+    DIM c AS STRING, ok AS LONG
+    c = caption + CHR$(0)
+    ok = WinAPI_SetWindowTextA&(_WINDOWHANDLE, c)
+$END IF
+END SUB
+
+' Native Windows Open File Dialog via comdlg32 GetOpenFileNameA
+' filterSpec uses pipe '|' separators, e.g. "QBForm Files (*.qbf)|*.qbf|All Files (*.*)|*.*"
+FUNCTION Win_OpenFileDialog$ (dialogTitle AS STRING, filterSpec AS STRING, defaultExt AS STRING)
+$IF WIN THEN
+    DIM ofn AS WIN_OPENFILENAMEA
+    DIM fileBuf AS STRING * 1024
+    DIM filterBuf AS STRING * 512
+    DIM titleBuf AS STRING * 256
+    DIM extBuf AS STRING * 32
+    DIM tmpFilter AS STRING
+    DIM i AS LONG, nulPos AS LONG
+
+    tmpFilter = filterSpec
+    FOR i = 1 TO LEN(tmpFilter)
+        IF MID$(tmpFilter, i, 1) = "|" THEN MID$(tmpFilter, i, 1) = CHR$(0)
+    NEXT i
+    tmpFilter = tmpFilter + CHR$(0) + CHR$(0)
+    filterBuf = tmpFilter + STRING$(512, 0)
+    titleBuf = dialogTitle + CHR$(0) + STRING$(256, 0)
+    extBuf = defaultExt + CHR$(0) + STRING$(32, 0)
+    fileBuf = STRING$(1024, 0)
+
+    ofn.lStructSize = LEN(ofn)
+    ofn.hwndOwner = _WINDOWHANDLE
+    ofn.lpstrFilter = _OFFSET(filterBuf)
+    ofn.nFilterIndex = 1
+    ofn.lpstrFile = _OFFSET(fileBuf)
+    ofn.nMaxFile = 1023
+    ofn.lpstrTitle = _OFFSET(titleBuf)
+    ofn.lpstrDefExt = _OFFSET(extBuf)
+    ofn.Flags = WIN_OFN_PATHMUSTEXIST OR WIN_OFN_FILEMUSTEXIST OR WIN_OFN_HIDEREADONLY OR WIN_OFN_NOCHANGEDIR
+
+    IF WinAPI_GetOpenFileNameA&(ofn) <> 0 THEN
+        nulPos = INSTR(fileBuf, CHR$(0))
+        IF nulPos > 1 THEN
+            Win_OpenFileDialog$ = LEFT$(fileBuf, nulPos - 1)
+        ELSE
+            Win_OpenFileDialog$ = ""
+        END IF
+    ELSE
+        Win_OpenFileDialog$ = ""
+    END IF
+$ELSE
+    DIM pattern AS STRING
+    pattern = "*." + defaultExt
+    Win_OpenFileDialog$ = _OPENFILEDIALOG$(dialogTitle, "", pattern, filterSpec, 0)
+$END IF
+END FUNCTION
+
+' Native Windows Save File Dialog via comdlg32 GetSaveFileNameA
+FUNCTION Win_SaveFileDialog$ (dialogTitle AS STRING, defaultName AS STRING, filterSpec AS STRING, defaultExt AS STRING)
+$IF WIN THEN
+    DIM ofn AS WIN_OPENFILENAMEA
+    DIM fileBuf AS STRING * 1024
+    DIM filterBuf AS STRING * 512
+    DIM titleBuf AS STRING * 256
+    DIM extBuf AS STRING * 32
+    DIM tmpFilter AS STRING
+    DIM i AS LONG, nulPos AS LONG
+
+    tmpFilter = filterSpec
+    FOR i = 1 TO LEN(tmpFilter)
+        IF MID$(tmpFilter, i, 1) = "|" THEN MID$(tmpFilter, i, 1) = CHR$(0)
+    NEXT i
+    tmpFilter = tmpFilter + CHR$(0) + CHR$(0)
+    filterBuf = tmpFilter + STRING$(512, 0)
+    titleBuf = dialogTitle + CHR$(0) + STRING$(256, 0)
+    extBuf = defaultExt + CHR$(0) + STRING$(32, 0)
+    fileBuf = defaultName + STRING$(1024, 0)
+
+    ofn.lStructSize = LEN(ofn)
+    ofn.hwndOwner = _WINDOWHANDLE
+    ofn.lpstrFilter = _OFFSET(filterBuf)
+    ofn.nFilterIndex = 1
+    ofn.lpstrFile = _OFFSET(fileBuf)
+    ofn.nMaxFile = 1023
+    ofn.lpstrTitle = _OFFSET(titleBuf)
+    ofn.lpstrDefExt = _OFFSET(extBuf)
+    ofn.Flags = WIN_OFN_OVERWRITEPROMPT OR WIN_OFN_HIDEREADONLY OR WIN_OFN_NOCHANGEDIR
+
+    IF WinAPI_GetSaveFileNameA&(ofn) <> 0 THEN
+        nulPos = INSTR(fileBuf, CHR$(0))
+        IF nulPos > 1 THEN
+            Win_SaveFileDialog$ = LEFT$(fileBuf, nulPos - 1)
+        ELSE
+            Win_SaveFileDialog$ = ""
+        END IF
+    ELSE
+        Win_SaveFileDialog$ = ""
+    END IF
+$ELSE
+    DIM pattern AS STRING
+    pattern = "*." + defaultExt
+    Win_SaveFileDialog$ = _SAVEFILEDIALOG$(dialogTitle, defaultName, pattern, filterSpec)
+$END IF
+END FUNCTION
+
+' =============================================================================
+' CHILD WINDOW EMBEDDING (Hosts real QB64-PE IDE inside QBForm-PE on Windows)
+' =============================================================================
+
+' Snapshot all visible top-level HWNDs whose title contains matchPart (plus our own window)
+FUNCTION Win_SnapshotTopWindows$ (matchPart AS STRING)
+    DIM res AS STRING
+    res = "," + _TRIM$(STR$(_WINDOWHANDLE)) + ","
+$IF WIN THEN
+    DIM curHwnd AS _OFFSET, tLen AS LONG, titleBuf AS STRING * 256, titleStr AS STRING
+    DIM uMatch AS STRING
+    uMatch = UCASE$(matchPart)
+    curHwnd = WinAPI_FindWindowExA%&(0, 0, 0, 0)
+    DO WHILE curHwnd <> 0
+        IF WinAPI_IsWindowVisible&(curHwnd) <> 0 THEN
+            titleBuf = STRING$(256, 0)
+            tLen = WinAPI_GetWindowTextA&(curHwnd, _OFFSET(titleBuf), 255)
+            IF tLen > 0 THEN
+                titleStr = UCASE$(LEFT$(titleBuf, tLen))
+                IF LEN(uMatch) = 0 OR INSTR(titleStr, uMatch) > 0 THEN
+                    res = res + _TRIM$(STR$(curHwnd)) + ","
+                END IF
+            END IF
+        END IF
+        curHwnd = WinAPI_FindWindowExA%&(0, curHwnd, 0, 0)
+    LOOP
+$ELSE
+    DIM unused AS STRING
+    unused = matchPart
+$END IF
+    Win_SnapshotTopWindows$ = res
+END FUNCTION
+
+' Find a newly spawned visible top-level window matching matchPart1 or matchPart2, excluding excludeList
+FUNCTION Win_FindNewTopWindow%& (matchPart1 AS STRING, matchPart2 AS STRING, excludeList AS STRING)
+    Win_FindNewTopWindow%& = 0
+$IF WIN THEN
+    DIM curHwnd AS _OFFSET, tLen AS LONG, titleBuf AS STRING * 256, titleStr AS STRING
+    DIM uM1 AS STRING, uM2 AS STRING, token AS STRING, matched AS INTEGER
+    uM1 = UCASE$(matchPart1)
+    uM2 = UCASE$(matchPart2)
+    curHwnd = WinAPI_FindWindowExA%&(0, 0, 0, 0)
+    DO WHILE curHwnd <> 0
+        IF curHwnd <> _WINDOWHANDLE AND WinAPI_IsWindowVisible&(curHwnd) <> 0 THEN
+            token = "," + _TRIM$(STR$(curHwnd)) + ","
+            IF INSTR(excludeList, token) = 0 THEN
+                titleBuf = STRING$(256, 0)
+                tLen = WinAPI_GetWindowTextA&(curHwnd, _OFFSET(titleBuf), 255)
+                IF tLen > 0 THEN
+                    titleStr = UCASE$(LEFT$(titleBuf, tLen))
+                    matched = 0
+                    IF LEN(uM1) > 0 THEN
+                        IF INSTR(titleStr, uM1) > 0 THEN matched = -1
+                    END IF
+                    IF LEN(uM2) > 0 THEN
+                        IF INSTR(titleStr, uM2) > 0 THEN matched = -1
+                    END IF
+                    IF matched THEN
+                        Win_FindNewTopWindow%& = curHwnd
+                        EXIT FUNCTION
+                    END IF
+                END IF
+            END IF
+        END IF
+        curHwnd = WinAPI_FindWindowExA%&(0, curHwnd, 0, 0)
+    LOOP
+$ELSE
+    DIM u1 AS STRING, u2 AS STRING, u3 AS STRING
+    u1 = matchPart1: u2 = matchPart2: u3 = excludeList
+$END IF
+END FUNCTION
+
+' Reparent an external HWND into parentHwnd as a borderless WS_CHILD window at (x, y, w, h)
+SUB Win_EmbedChildWindow (childHwnd AS _OFFSET, parentHwnd AS _OFFSET, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+$IF WIN THEN
+    IF childHwnd = 0 OR parentHwnd = 0 THEN EXIT SUB
+    DIM curStyle AS LONG, newStyle AS LONG, stripMask AS LONG
+    DIM prevParent AS _OFFSET, ok AS LONG
+    curStyle = WinAPI_GetWindowLongA&(childHwnd, WIN_GWL_STYLE)
+    stripMask = WIN_WS_POPUP OR WIN_WS_CAPTION OR WIN_WS_THICKFRAME OR WIN_WS_BORDER OR WIN_WS_SYSMENU OR WIN_WS_MINIMIZEBOX OR WIN_WS_MAXIMIZEBOX
+    newStyle = (curStyle AND (NOT stripMask)) OR WIN_WS_CHILD OR WIN_WS_VISIBLE OR WIN_WS_CLIPSIBLINGS
+    ok = WinAPI_SetWindowLongA&(childHwnd, WIN_GWL_STYLE, newStyle)
+    prevParent = WinAPI_SetParent%&(childHwnd, parentHwnd)
+    ok = WinAPI_SetWindowPos&(childHwnd, 0, x, y, w, h, WIN_SWP_NOZORDER OR WIN_SWP_FRAMECHANGED)
+    ok = WinAPI_MoveWindow&(childHwnd, x, y, w, h, 1)
+    ok = WinAPI_ShowWindow&(childHwnd, WIN_SW_SHOW)
+$ELSE
+    DIM u1 AS _OFFSET, u2 AS _OFFSET, u3 AS LONG, u4 AS LONG, u5 AS LONG, u6 AS LONG
+    u1 = childHwnd: u2 = parentHwnd: u3 = x: u4 = y: u5 = w: u6 = h
+$END IF
+END SUB
+
+' Move & resize an embedded child window inside the parent client area
+SUB Win_MoveChildWindow (childHwnd AS _OFFSET, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+$IF WIN THEN
+    IF childHwnd = 0 THEN EXIT SUB
+    DIM ok AS LONG
+    ok = WinAPI_MoveWindow&(childHwnd, x, y, w, h, 1)
+$ELSE
+    DIM u1 AS _OFFSET, u2 AS LONG, u3 AS LONG, u4 AS LONG, u5 AS LONG
+    u1 = childHwnd: u2 = x: u3 = y: u4 = w: u5 = h
+$END IF
+END SUB
+
+' Show or hide an embedded child window
+SUB Win_ShowChildWindow (childHwnd AS _OFFSET, showFlag AS INTEGER)
+$IF WIN THEN
+    IF childHwnd = 0 THEN EXIT SUB
+    DIM ok AS LONG
+    IF showFlag THEN
+        ok = WinAPI_ShowWindow&(childHwnd, WIN_SW_SHOW)
+    ELSE
+        ok = WinAPI_ShowWindow&(childHwnd, WIN_SW_HIDE)
+    END IF
+$ELSE
+    DIM u1 AS _OFFSET, u2 AS INTEGER
+    u1 = childHwnd: u2 = showFlag
+$END IF
+END SUB
+
+' Gracefully close an embedded child window (sends WM_CLOSE)
+SUB Win_CloseChildWindow (childHwnd AS _OFFSET)
+$IF WIN THEN
+    IF childHwnd = 0 THEN EXIT SUB
+    IF WinAPI_IsWindow&(childHwnd) <> 0 THEN
+        DIM ok AS LONG
+        ok = WinAPI_PostMessageA&(childHwnd, WIN_WM_CLOSE, 0, 0)
+    END IF
+$ELSE
+    DIM u1 AS _OFFSET
+    u1 = childHwnd
+$END IF
+END SUB
+
+' Check whether an HWND still refers to a live window
+FUNCTION Win_IsWindowValid% (hWnd AS _OFFSET)
+$IF WIN THEN
+    IF hWnd <> 0 AND WinAPI_IsWindow&(hWnd) <> 0 THEN
+        Win_IsWindowValid% = -1
+    ELSE
+        Win_IsWindowValid% = 0
+    END IF
+$ELSE
+    DIM u1 AS _OFFSET
+    u1 = hWnd
+    Win_IsWindowValid% = 0
+$END IF
+END FUNCTION

@@ -1,0 +1,163 @@
+' =============================================================================
+' QBForm-PE :: WinAPI Bindings (user32, comdlg32, kernel32)
+' Pure QB64-PE dynamic library bindings with cross-platform fallback support
+' =============================================================================
+$INCLUDEONCE
+
+' --- MessageBox Flags (user32) ---
+CONST WIN_MB_OK = &H0&
+CONST WIN_MB_OKCANCEL = &H1&
+CONST WIN_MB_ABORTRETRYIGNORE = &H2&
+CONST WIN_MB_YESNOCANCEL = &H3&
+CONST WIN_MB_YESNO = &H4&
+CONST WIN_MB_RETRYCANCEL = &H5&
+CONST WIN_MB_ICONERROR = &H10&
+CONST WIN_MB_ICONQUESTION = &H20&
+CONST WIN_MB_ICONWARNING = &H30&
+CONST WIN_MB_ICONINFO = &H40&
+
+' --- MessageBox Return Values ---
+CONST WIN_IDOK = 1
+CONST WIN_IDCANCEL = 2
+CONST WIN_IDABORT = 3
+CONST WIN_IDRETRY = 4
+CONST WIN_IDIGNORE = 5
+CONST WIN_IDYES = 6
+CONST WIN_IDNO = 7
+
+' --- Standard Cursor IDs (user32 LoadCursorA) ---
+CONST WIN_IDC_ARROW = 32512
+CONST WIN_IDC_IBEAM = 32513
+CONST WIN_IDC_WAIT = 32514
+CONST WIN_IDC_CROSS = 32515
+CONST WIN_IDC_SIZENWSE = 32642
+CONST WIN_IDC_SIZENESW = 32643
+CONST WIN_IDC_SIZEWE = 32644
+CONST WIN_IDC_SIZENS = 32645
+CONST WIN_IDC_SIZEALL = 32646
+CONST WIN_IDC_NO = 32648
+CONST WIN_IDC_HAND = 32649
+
+' --- Window Style / Positioning Constants (user32) ---
+CONST WIN_GWL_STYLE = -16
+CONST WIN_WS_THICKFRAME = &H00040000&
+CONST WIN_WS_MAXIMIZEBOX = &H00010000&
+CONST WIN_WS_MINIMIZEBOX = &H00020000&
+CONST WIN_WS_CHILD = &H40000000&
+CONST WIN_WS_VISIBLE = &H10000000&
+CONST WIN_WS_CLIPSIBLINGS = &H04000000&
+CONST WIN_WS_CAPTION = &H00C00000&
+CONST WIN_WS_BORDER = &H00800000&
+CONST WIN_WS_SYSMENU = &H00080000&
+CONST WIN_WS_POPUP = &H80000000&
+CONST WIN_SWP_NOMOVE = &H0002&
+CONST WIN_SWP_NOSIZE = &H0001&
+CONST WIN_SWP_NOZORDER = &H0004&
+CONST WIN_SWP_FRAMECHANGED = &H0020&
+CONST WIN_HWND_TOPMOST = -1
+CONST WIN_HWND_NOTOPMOST = -2
+CONST WIN_SW_HIDE = 0
+CONST WIN_SW_SHOW = 5
+CONST WIN_WM_CLOSE = &H0010&
+
+' --- Virtual Key Codes (user32 GetAsyncKeyState) ---
+CONST WIN_VK_SHIFT = &H10
+CONST WIN_VK_CONTROL = &H11
+CONST WIN_VK_MENU = &H12
+
+' --- System Metrics (user32 GetSystemMetrics) ---
+CONST WIN_SM_CXSCREEN = 0
+CONST WIN_SM_CYSCREEN = 1
+CONST WIN_SM_CYCAPTION = 4
+CONST WIN_SM_CXFRAME = 32
+CONST WIN_SM_CYFRAME = 33
+
+' --- File Dialog Flags (comdlg32) ---
+CONST WIN_OFN_OVERWRITEPROMPT = &H00000002&
+CONST WIN_OFN_HIDEREADONLY = &H00000004&
+CONST WIN_OFN_NOCHANGEDIR = &H00000008&
+CONST WIN_OFN_PATHMUSTEXIST = &H00000800&
+CONST WIN_OFN_FILEMUSTEXIST = &H00001000&
+
+$IF WIN THEN
+
+' --- Win32 RECT structure ---
+TYPE WIN_RECT
+    left AS LONG
+    top AS LONG
+    right AS LONG
+    bottom AS LONG
+END TYPE
+
+' --- Win32 OPENFILENAMEA structure (aligned for 32-bit & 64-bit Windows) ---
+TYPE WIN_OPENFILENAMEA
+    lStructSize AS LONG
+$IF 64BIT THEN
+    pad1 AS LONG
+$END IF
+    hwndOwner AS _OFFSET
+    hInstance AS _OFFSET
+    lpstrFilter AS _OFFSET
+    lpstrCustomFilter AS _OFFSET
+    nMaxCustFilter AS LONG
+    nFilterIndex AS LONG
+    lpstrFile AS _OFFSET
+    nMaxFile AS LONG
+$IF 64BIT THEN
+    pad2 AS LONG
+$END IF
+    lpstrFileTitle AS _OFFSET
+    nMaxFileTitle AS LONG
+$IF 64BIT THEN
+    pad3 AS LONG
+$END IF
+    lpstrInitialDir AS _OFFSET
+    lpstrTitle AS _OFFSET
+    Flags AS LONG
+    nFileOffset AS INTEGER
+    nFileExtension AS INTEGER
+    lpstrDefExt AS _OFFSET
+    lCustData AS _OFFSET
+    lpfnHook AS _OFFSET
+    lpTemplateName AS _OFFSET
+END TYPE
+
+' --- user32.dll ---
+DECLARE DYNAMIC LIBRARY "user32"
+    FUNCTION WinAPI_MessageBoxA& ALIAS "MessageBoxA" (BYVAL hWnd AS _OFFSET, lpText AS STRING, lpCaption AS STRING, BYVAL uType AS _UNSIGNED LONG)
+    FUNCTION WinAPI_LoadCursorA%& ALIAS "LoadCursorA" (BYVAL hInstance AS _OFFSET, BYVAL lpCursorName AS _OFFSET)
+    FUNCTION WinAPI_SetCursor%& ALIAS "SetCursor" (BYVAL hCursor AS _OFFSET)
+    FUNCTION WinAPI_GetWindowLongA& ALIAS "GetWindowLongA" (BYVAL hWnd AS _OFFSET, BYVAL nIndex AS LONG)
+    FUNCTION WinAPI_SetWindowLongA& ALIAS "SetWindowLongA" (BYVAL hWnd AS _OFFSET, BYVAL nIndex AS LONG, BYVAL dwNewLong AS LONG)
+    FUNCTION WinAPI_SetWindowPos& ALIAS "SetWindowPos" (BYVAL hWnd AS _OFFSET, BYVAL hWndInsertAfter AS _OFFSET, BYVAL X AS LONG, BYVAL Y AS LONG, BYVAL cx AS LONG, BYVAL cy AS LONG, BYVAL uFlags AS _UNSIGNED LONG)
+    FUNCTION WinAPI_FlashWindow& ALIAS "FlashWindow" (BYVAL hWnd AS _OFFSET, BYVAL bInvert AS LONG)
+    FUNCTION WinAPI_MessageBeep& ALIAS "MessageBeep" (BYVAL uType AS _UNSIGNED LONG)
+    FUNCTION WinAPI_GetSystemMetrics& ALIAS "GetSystemMetrics" (BYVAL nIndex AS LONG)
+    FUNCTION WinAPI_GetAsyncKeyState% ALIAS "GetAsyncKeyState" (BYVAL vKey AS LONG)
+    FUNCTION WinAPI_SetWindowTextA& ALIAS "SetWindowTextA" (BYVAL hWnd AS _OFFSET, lpString AS STRING)
+    FUNCTION WinAPI_GetWindowRect& ALIAS "GetWindowRect" (BYVAL hWnd AS _OFFSET, lpRect AS WIN_RECT)
+    FUNCTION WinAPI_SetForegroundWindow& ALIAS "SetForegroundWindow" (BYVAL hWnd AS _OFFSET)
+    FUNCTION WinAPI_FindWindowExA%& ALIAS "FindWindowExA" (BYVAL hWndParent AS _OFFSET, BYVAL hWndChildAfter AS _OFFSET, BYVAL lpszClass AS _OFFSET, BYVAL lpszWindow AS _OFFSET)
+    FUNCTION WinAPI_GetWindowTextA& ALIAS "GetWindowTextA" (BYVAL hWnd AS _OFFSET, BYVAL lpString AS _OFFSET, BYVAL nMaxCount AS LONG)
+    FUNCTION WinAPI_IsWindow& ALIAS "IsWindow" (BYVAL hWnd AS _OFFSET)
+    FUNCTION WinAPI_IsWindowVisible& ALIAS "IsWindowVisible" (BYVAL hWnd AS _OFFSET)
+    FUNCTION WinAPI_SetParent%& ALIAS "SetParent" (BYVAL hWndChild AS _OFFSET, BYVAL hWndNewParent AS _OFFSET)
+    FUNCTION WinAPI_MoveWindow& ALIAS "MoveWindow" (BYVAL hWnd AS _OFFSET, BYVAL X AS LONG, BYVAL Y AS LONG, BYVAL nWidth AS LONG, BYVAL nHeight AS LONG, BYVAL bRepaint AS LONG)
+    FUNCTION WinAPI_ShowWindow& ALIAS "ShowWindow" (BYVAL hWnd AS _OFFSET, BYVAL nCmdShow AS LONG)
+    FUNCTION WinAPI_PostMessageA& ALIAS "PostMessageA" (BYVAL hWnd AS _OFFSET, BYVAL Msg AS _UNSIGNED LONG, BYVAL wParam AS _OFFSET, BYVAL lParam AS _OFFSET)
+    FUNCTION WinAPI_SetFocus%& ALIAS "SetFocus" (BYVAL hWnd AS _OFFSET)
+END DECLARE
+
+' --- comdlg32.dll ---
+DECLARE DYNAMIC LIBRARY "comdlg32"
+    FUNCTION WinAPI_GetOpenFileNameA& ALIAS "GetOpenFileNameA" (lpofn AS WIN_OPENFILENAMEA)
+    FUNCTION WinAPI_GetSaveFileNameA& ALIAS "GetSaveFileNameA" (lpofn AS WIN_OPENFILENAMEA)
+END DECLARE
+
+' --- kernel32.dll ---
+DECLARE DYNAMIC LIBRARY "kernel32"
+    FUNCTION WinAPI_GetTickCount& ALIAS "GetTickCount" ()
+    FUNCTION WinAPI_Beep& ALIAS "Beep" (BYVAL dwFreq AS _UNSIGNED LONG, BYVAL dwDuration AS _UNSIGNED LONG)
+END DECLARE
+
+$END IF

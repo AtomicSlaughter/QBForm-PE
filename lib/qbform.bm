@@ -1,0 +1,1232 @@
+' =============================================================================
+' QBForm-PE :: Core GUI Runtime Engine & Public Command/Function API
+' Pure QB64-PE - Zero external C++ headers required
+' =============================================================================
+$INCLUDEONCE
+
+'$INCLUDE:'qbform_winapi.bm'
+'$INCLUDE:'qbform_b64.bm'
+
+' =============================================================================
+' 1. INITIALIZATION, THEME & FORM LIFECYCLE COMMANDS
+' =============================================================================
+
+SUB GUI_Init (themeId AS INTEGER)
+    GUI_InitBase64
+    GUI_ClearAllControls
+    GUI_Form.Title = "QBForm-PE Window"
+    GUI_Form.Width = 640
+    GUI_Form.Height = 420
+    GUI_Form.Resizable = 0
+    GUI_Form.TopMost = 0
+    GUI_Form.ScreenHandle = 0
+    GUI_Form.Running = 0
+    GUI_FocusedId = 0
+    GUI_ActiveSliderId = 0
+    GUI_OpenDropId = 0
+    GUI_CaretPos = 0
+    GUI_CaretTimer = TIMER
+    GUI_LastMouseBtn = 0
+    GUI_EventsEnabled = -1
+    GUI_SetTheme themeId
+END SUB
+
+SUB GUI_ClearAllControls
+    DIM i AS INTEGER
+    FOR i = 1 TO GUI_MAX_CONTROLS
+        IF GUI_Controls(i).ImageHandle < -1 THEN
+            _FREEIMAGE GUI_Controls(i).ImageHandle
+        END IF
+        GUI_Controls(i).InUse = 0
+        GUI_Controls(i).CtrlType = CTRL_NONE
+        GUI_Controls(i).Name = ""
+        GUI_Controls(i).ImageHandle = 0
+        GUI_CtrlText(i) = ""
+        GUI_CtrlItems(i) = ""
+        GUI_CtrlPicB64(i) = ""
+    NEXT i
+    GUI_CtrlCount = 0
+    GUI_FocusedId = 0
+    GUI_ActiveSliderId = 0
+    GUI_OpenDropId = 0
+END SUB
+
+SUB GUI_SetTheme (themeId AS INTEGER)
+    GUI_Form.ThemeId = themeId
+    SELECT CASE themeId
+        CASE THEME_LIGHT
+            GUI_Theme.FormBg = _RGB32(243, 244, 246)
+            GUI_Theme.FormFg = _RGB32(24, 24, 27)
+            GUI_Theme.CtrlBg = _RGB32(255, 255, 255)
+            GUI_Theme.CtrlHoverBg = _RGB32(229, 231, 235)
+            GUI_Theme.CtrlPressBg = _RGB32(209, 213, 219)
+            GUI_Theme.CtrlBorder = _RGB32(180, 186, 196)
+            GUI_Theme.CtrlFocusBorder = _RGB32(37, 99, 235)
+            GUI_Theme.InputBg = _RGB32(255, 255, 255)
+            GUI_Theme.InputFg = _RGB32(17, 24, 39)
+            GUI_Theme.Accent = _RGB32(37, 99, 235)
+            GUI_Theme.AccentText = _RGB32(255, 255, 255)
+            GUI_Theme.DisabledBg = _RGB32(229, 231, 235)
+            GUI_Theme.DisabledFg = _RGB32(156, 163, 175)
+            GUI_Theme.FrameBorder = _RGB32(190, 196, 206)
+
+        CASE THEME_CLASSIC
+            GUI_Theme.FormBg = _RGB32(212, 208, 200)
+            GUI_Theme.FormFg = _RGB32(0, 0, 0)
+            GUI_Theme.CtrlBg = _RGB32(212, 208, 200)
+            GUI_Theme.CtrlHoverBg = _RGB32(224, 220, 212)
+            GUI_Theme.CtrlPressBg = _RGB32(188, 184, 176)
+            GUI_Theme.CtrlBorder = _RGB32(128, 128, 128)
+            GUI_Theme.CtrlFocusBorder = _RGB32(10, 36, 106)
+            GUI_Theme.InputBg = _RGB32(255, 255, 255)
+            GUI_Theme.InputFg = _RGB32(0, 0, 0)
+            GUI_Theme.Accent = _RGB32(10, 36, 106)
+            GUI_Theme.AccentText = _RGB32(255, 255, 255)
+            GUI_Theme.DisabledBg = _RGB32(212, 208, 200)
+            GUI_Theme.DisabledFg = _RGB32(128, 128, 128)
+            GUI_Theme.FrameBorder = _RGB32(140, 140, 140)
+
+        CASE ELSE ' THEME_DARK
+            GUI_Theme.FormBg = _RGB32(24, 28, 36)
+            GUI_Theme.FormFg = _RGB32(236, 240, 248)
+            GUI_Theme.CtrlBg = _RGB32(38, 45, 58)
+            GUI_Theme.CtrlHoverBg = _RGB32(50, 60, 78)
+            GUI_Theme.CtrlPressBg = _RGB32(30, 36, 48)
+            GUI_Theme.CtrlBorder = _RGB32(70, 82, 104)
+            GUI_Theme.CtrlFocusBorder = _RGB32(59, 130, 246)
+            GUI_Theme.InputBg = _RGB32(18, 22, 29)
+            GUI_Theme.InputFg = _RGB32(241, 245, 249)
+            GUI_Theme.Accent = _RGB32(59, 130, 246)
+            GUI_Theme.AccentText = _RGB32(255, 255, 255)
+            GUI_Theme.DisabledBg = _RGB32(32, 36, 44)
+            GUI_Theme.DisabledFg = _RGB32(100, 112, 132)
+            GUI_Theme.FrameBorder = _RGB32(62, 73, 94)
+    END SELECT
+    GUI_Form.BackColor = GUI_Theme.FormBg
+    GUI_Form.ForeColor = GUI_Theme.FormFg
+END SUB
+
+SUB GUI_CreateForm (title AS STRING, w AS INTEGER, h AS INTEGER)
+    IF NOT GUI_B64Ready THEN GUI_Init THEME_DARK
+    GUI_Form.Title = title
+    GUI_Form.Width = w
+    GUI_Form.Height = h
+    IF GUI_Form.ScreenHandle < -1 THEN _FREEIMAGE GUI_Form.ScreenHandle
+    GUI_Form.ScreenHandle = _NEWIMAGE(w, h, 32)
+    SCREEN GUI_Form.ScreenHandle
+    Win_SetWindowTitle RTRIM$(GUI_Form.Title)
+    Win_SetWindowResizable GUI_Form.Resizable
+    IF GUI_Form.TopMost THEN Win_SetWindowTopMost -1
+END SUB
+
+SUB GUI_Run
+    IF GUI_Form.ScreenHandle = 0 THEN
+        GUI_CreateForm RTRIM$(GUI_Form.Title), GUI_Form.Width, GUI_Form.Height
+    END IF
+    GUI_Form.Running = -1
+    IF GUI_EventsEnabled THEN GUI_OnLoad
+
+    DIM cancelClose AS INTEGER
+    DO WHILE GUI_Form.Running
+        IF _EXIT THEN
+            cancelClose = 0
+            IF GUI_EventsEnabled THEN GUI_OnClose cancelClose
+            IF cancelClose = 0 THEN GUI_Form.Running = 0
+        END IF
+
+        GUI_Update 0, 0
+        GUI_Render 0, 0
+        _DISPLAY
+        _LIMIT 60
+    LOOP
+
+    GUI_FreeBase64Assets
+END SUB
+
+SUB GUI_Stop
+    GUI_Form.Running = 0
+END SUB
+
+' =============================================================================
+' 2. CONTROL CREATION COMMANDS (12 BUILT-IN CONTROLS)
+' =============================================================================
+
+FUNCTION GUI_AllocControl% (ctrlType AS INTEGER, ctrlName AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, caption AS STRING)
+    DIM idx AS INTEGER, i AS INTEGER
+    idx = 0
+    FOR i = 1 TO GUI_MAX_CONTROLS
+        IF GUI_Controls(i).InUse = 0 THEN
+            idx = i
+            EXIT FOR
+        END IF
+    NEXT i
+    IF idx = 0 THEN
+        GUI_AllocControl% = 0
+        EXIT FUNCTION
+    END IF
+
+    GUI_Controls(idx).InUse = -1
+    GUI_Controls(idx).CtrlType = ctrlType
+    GUI_Controls(idx).Name = ctrlName
+    GUI_Controls(idx).X = x
+    GUI_Controls(idx).Y = y
+    GUI_Controls(idx).W = w
+    GUI_Controls(idx).H = h
+    GUI_Controls(idx).ForeColor = GUI_Theme.FormFg
+    GUI_Controls(idx).BackColor = GUI_Theme.CtrlBg
+    GUI_Controls(idx).UseCustomColors = 0
+    GUI_Controls(idx).Visible = -1
+    GUI_Controls(idx).Enabled = -1
+    GUI_Controls(idx).Checked = 0
+    GUI_Controls(idx).Value = 0
+    GUI_Controls(idx).MinVal = 0
+    GUI_Controls(idx).MaxVal = 100
+    GUI_Controls(idx).GroupId = 1
+    GUI_Controls(idx).Align = ALIGN_LEFT
+    GUI_Controls(idx).PasswordMode = 0
+    GUI_Controls(idx).SelectedIndex = 0
+    GUI_Controls(idx).ScrollOffset = 0
+    GUI_Controls(idx).DropOpen = 0
+    GUI_Controls(idx).ImageHandle = 0
+    GUI_Controls(idx).Hovered = 0
+    GUI_Controls(idx).Pressed = 0
+    GUI_Controls(idx).Tag = 0
+
+    GUI_CtrlText(idx) = caption
+    GUI_CtrlItems(idx) = ""
+    GUI_CtrlPicB64(idx) = ""
+
+    IF idx > GUI_CtrlCount THEN GUI_CtrlCount = idx
+    GUI_AllocControl% = idx
+END FUNCTION
+
+FUNCTION GUI_AddButton% (ctrlName AS STRING, caption AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM id AS INTEGER
+    id = GUI_AllocControl%(CTRL_BUTTON, ctrlName, x, y, w, h, caption)
+    IF id > 0 THEN GUI_Controls(id).Align = ALIGN_CENTER
+    GUI_AddButton% = id
+END FUNCTION
+
+FUNCTION GUI_AddLabel% (ctrlName AS STRING, caption AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddLabel% = GUI_AllocControl%(CTRL_LABEL, ctrlName, x, y, w, h, caption)
+END FUNCTION
+
+FUNCTION GUI_AddTextBox% (ctrlName AS STRING, initialText AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddTextBox% = GUI_AllocControl%(CTRL_TEXTBOX, ctrlName, x, y, w, h, initialText)
+END FUNCTION
+
+FUNCTION GUI_AddCheckBox% (ctrlName AS STRING, caption AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddCheckBox% = GUI_AllocControl%(CTRL_CHECKBOX, ctrlName, x, y, w, h, caption)
+END FUNCTION
+
+FUNCTION GUI_AddRadioButton% (ctrlName AS STRING, caption AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, groupId AS INTEGER)
+    DIM id AS INTEGER
+    id = GUI_AllocControl%(CTRL_RADIOBUTTON, ctrlName, x, y, w, h, caption)
+    IF id > 0 THEN GUI_Controls(id).GroupId = groupId
+    GUI_AddRadioButton% = id
+END FUNCTION
+
+FUNCTION GUI_AddFrame% (ctrlName AS STRING, caption AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddFrame% = GUI_AllocControl%(CTRL_FRAME, ctrlName, x, y, w, h, caption)
+END FUNCTION
+
+FUNCTION GUI_AddListBox% (ctrlName AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddListBox% = GUI_AllocControl%(CTRL_LISTBOX, ctrlName, x, y, w, h, "")
+END FUNCTION
+
+FUNCTION GUI_AddDropDown% (ctrlName AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddDropDown% = GUI_AllocControl%(CTRL_DROPDOWN, ctrlName, x, y, w, h, "")
+END FUNCTION
+
+FUNCTION GUI_AddSlider% (ctrlName AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, minVal AS DOUBLE, maxVal AS DOUBLE, initialVal AS DOUBLE)
+    DIM id AS INTEGER
+    id = GUI_AllocControl%(CTRL_SLIDER, ctrlName, x, y, w, h, "")
+    IF id > 0 THEN
+        GUI_Controls(id).MinVal = minVal
+        GUI_Controls(id).MaxVal = maxVal
+        GUI_Controls(id).Value = initialVal
+    END IF
+    GUI_AddSlider% = id
+END FUNCTION
+
+FUNCTION GUI_AddProgressBar% (ctrlName AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, minVal AS DOUBLE, maxVal AS DOUBLE, initialVal AS DOUBLE)
+    DIM id AS INTEGER
+    id = GUI_AllocControl%(CTRL_PROGRESSBAR, ctrlName, x, y, w, h, "")
+    IF id > 0 THEN
+        GUI_Controls(id).MinVal = minVal
+        GUI_Controls(id).MaxVal = maxVal
+        GUI_Controls(id).Value = initialVal
+    END IF
+    GUI_AddProgressBar% = id
+END FUNCTION
+
+FUNCTION GUI_AddPictureBox% (ctrlName AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddPictureBox% = GUI_AllocControl%(CTRL_PICTUREBOX, ctrlName, x, y, w, h, "")
+END FUNCTION
+
+FUNCTION GUI_AddToggle% (ctrlName AS STRING, caption AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    GUI_AddToggle% = GUI_AllocControl%(CTRL_TOGGLE, ctrlName, x, y, w, h, caption)
+END FUNCTION
+
+' =============================================================================
+' 3. CONTROL PROPERTY COMMANDS & FUNCTIONS
+' =============================================================================
+
+FUNCTION GUI_ValidId% (id AS INTEGER)
+    IF id >= 1 AND id <= GUI_MAX_CONTROLS THEN
+        IF GUI_Controls(id).InUse THEN
+            GUI_ValidId% = -1
+            EXIT FUNCTION
+        END IF
+    END IF
+    GUI_ValidId% = 0
+END FUNCTION
+
+FUNCTION GUI_FindControl% (ctrlName AS STRING)
+    DIM i AS INTEGER, target AS STRING
+    target = UCASE$(LTRIM$(RTRIM$(ctrlName)))
+    FOR i = 1 TO GUI_CtrlCount
+        IF GUI_Controls(i).InUse THEN
+            IF UCASE$(RTRIM$(GUI_Controls(i).Name)) = target THEN
+                GUI_FindControl% = i
+                EXIT FUNCTION
+            END IF
+        END IF
+    NEXT i
+    GUI_FindControl% = 0
+END FUNCTION
+
+SUB GUI_DeleteControl (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF GUI_Controls(id).ImageHandle < -1 THEN _FREEIMAGE GUI_Controls(id).ImageHandle
+    GUI_Controls(id).InUse = 0
+    GUI_Controls(id).CtrlType = CTRL_NONE
+    GUI_Controls(id).ImageHandle = 0
+    GUI_CtrlText(id) = ""
+    GUI_CtrlItems(id) = ""
+    GUI_CtrlPicB64(id) = ""
+    IF GUI_FocusedId = id THEN GUI_FocusedId = 0
+    IF GUI_OpenDropId = id THEN GUI_OpenDropId = 0
+    IF GUI_ActiveSliderId = id THEN GUI_ActiveSliderId = 0
+END SUB
+
+SUB GUI_SetText (id AS INTEGER, txt AS STRING)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    GUI_CtrlText(id) = txt
+    IF GUI_FocusedId = id THEN GUI_CaretPos = LEN(txt)
+END SUB
+
+FUNCTION GUI_GetText$ (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN GUI_GetText$ = "": EXIT FUNCTION
+    GUI_GetText$ = GUI_CtrlText(id)
+END FUNCTION
+
+SUB GUI_SetValue (id AS INTEGER, v AS DOUBLE)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF v < GUI_Controls(id).MinVal THEN v = GUI_Controls(id).MinVal
+    IF v > GUI_Controls(id).MaxVal THEN v = GUI_Controls(id).MaxVal
+    GUI_Controls(id).Value = v
+END SUB
+
+FUNCTION GUI_GetValue# (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN GUI_GetValue# = 0: EXIT FUNCTION
+    GUI_GetValue# = GUI_Controls(id).Value
+END FUNCTION
+
+SUB GUI_SetRange (id AS INTEGER, minVal AS DOUBLE, maxVal AS DOUBLE)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    GUI_Controls(id).MinVal = minVal
+    GUI_Controls(id).MaxVal = maxVal
+    IF GUI_Controls(id).Value < minVal THEN GUI_Controls(id).Value = minVal
+    IF GUI_Controls(id).Value > maxVal THEN GUI_Controls(id).Value = maxVal
+END SUB
+
+SUB GUI_SetChecked (id AS INTEGER, state AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF GUI_Controls(id).CtrlType = CTRL_RADIOBUTTON AND state <> 0 THEN
+        DIM i AS INTEGER
+        FOR i = 1 TO GUI_CtrlCount
+            IF GUI_Controls(i).InUse AND GUI_Controls(i).CtrlType = CTRL_RADIOBUTTON THEN
+                IF GUI_Controls(i).GroupId = GUI_Controls(id).GroupId THEN
+                    GUI_Controls(i).Checked = 0
+                END IF
+            END IF
+        NEXT i
+    END IF
+    IF state <> 0 THEN GUI_Controls(id).Checked = -1 ELSE GUI_Controls(id).Checked = 0
+END SUB
+
+FUNCTION GUI_GetChecked% (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN GUI_GetChecked% = 0: EXIT FUNCTION
+    GUI_GetChecked% = GUI_Controls(id).Checked
+END FUNCTION
+
+SUB GUI_SetPos (id AS INTEGER, x AS INTEGER, y AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    GUI_Controls(id).X = x
+    GUI_Controls(id).Y = y
+END SUB
+
+SUB GUI_SetSize (id AS INTEGER, w AS INTEGER, h AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF w < 8 THEN w = 8
+    IF h < 8 THEN h = 8
+    GUI_Controls(id).W = w
+    GUI_Controls(id).H = h
+END SUB
+
+SUB GUI_SetColors (id AS INTEGER, foreCol AS _UNSIGNED LONG, backCol AS _UNSIGNED LONG)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    GUI_Controls(id).ForeColor = foreCol
+    GUI_Controls(id).BackColor = backCol
+    GUI_Controls(id).UseCustomColors = -1
+END SUB
+
+SUB GUI_SetVisible (id AS INTEGER, isVisible AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF isVisible <> 0 THEN GUI_Controls(id).Visible = -1 ELSE GUI_Controls(id).Visible = 0
+END SUB
+
+SUB GUI_SetEnabled (id AS INTEGER, isEnabled AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF isEnabled <> 0 THEN GUI_Controls(id).Enabled = -1 ELSE GUI_Controls(id).Enabled = 0
+END SUB
+
+SUB GUI_SetAlign (id AS INTEGER, alignMode AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    GUI_Controls(id).Align = alignMode
+END SUB
+
+SUB GUI_SetPasswordMode (id AS INTEGER, enableMask AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF enableMask <> 0 THEN GUI_Controls(id).PasswordMode = -1 ELSE GUI_Controls(id).PasswordMode = 0
+END SUB
+
+SUB GUI_SetFocus (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    GUI_FocusedId = id
+    GUI_CaretPos = LEN(GUI_CtrlText(id))
+    GUI_CaretTimer = TIMER
+END SUB
+
+SUB GUI_SetPictureB64 (id AS INTEGER, b64Data AS STRING)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF GUI_Controls(id).ImageHandle < -1 THEN _FREEIMAGE GUI_Controls(id).ImageHandle
+    GUI_CtrlPicB64(id) = b64Data
+    GUI_Controls(id).ImageHandle = GUI_LoadImageB64&(b64Data)
+END SUB
+
+' --- ListBox / DropDown Item Helpers ---
+SUB GUI_AddItem (id AS INTEGER, itemText AS STRING)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    IF LEN(GUI_CtrlItems(id)) = 0 THEN
+        GUI_CtrlItems(id) = itemText
+        GUI_Controls(id).SelectedIndex = 1
+    ELSE
+        GUI_CtrlItems(id) = GUI_CtrlItems(id) + "|" + itemText
+    END IF
+END SUB
+
+SUB GUI_ClearItems (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    GUI_CtrlItems(id) = ""
+    GUI_Controls(id).SelectedIndex = 0
+    GUI_Controls(id).ScrollOffset = 0
+END SUB
+
+FUNCTION GUI_GetItemCount% (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN GUI_GetItemCount% = 0: EXIT FUNCTION
+    IF LEN(GUI_CtrlItems(id)) = 0 THEN GUI_GetItemCount% = 0: EXIT FUNCTION
+    DIM cnt AS INTEGER, i AS LONG
+    cnt = 1
+    FOR i = 1 TO LEN(GUI_CtrlItems(id))
+        IF MID$(GUI_CtrlItems(id), i, 1) = "|" THEN cnt = cnt + 1
+    NEXT i
+    GUI_GetItemCount% = cnt
+END FUNCTION
+
+FUNCTION GUI_GetItem$ (id AS INTEGER, index AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN GUI_GetItem$ = "": EXIT FUNCTION
+    IF index < 1 THEN GUI_GetItem$ = "": EXIT FUNCTION
+    DIM s AS STRING
+    s = GUI_CtrlItems(id)
+    IF LEN(s) = 0 THEN GUI_GetItem$ = "": EXIT FUNCTION
+    DIM cur AS INTEGER, startPos AS LONG, pipePos AS LONG
+    cur = 1
+    startPos = 1
+    DO
+        pipePos = INSTR(startPos, s, "|")
+        IF cur = index THEN
+            IF pipePos = 0 THEN
+                GUI_GetItem$ = MID$(s, startPos)
+            ELSE
+                GUI_GetItem$ = MID$(s, startPos, pipePos - startPos)
+            END IF
+            EXIT FUNCTION
+        END IF
+        IF pipePos = 0 THEN EXIT DO
+        startPos = pipePos + 1
+        cur = cur + 1
+    LOOP
+    GUI_GetItem$ = ""
+END FUNCTION
+
+FUNCTION GUI_GetSelectedIndex% (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN GUI_GetSelectedIndex% = 0: EXIT FUNCTION
+    GUI_GetSelectedIndex% = GUI_Controls(id).SelectedIndex
+END FUNCTION
+
+SUB GUI_SetSelectedIndex (id AS INTEGER, index AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN EXIT SUB
+    DIM cnt AS INTEGER
+    cnt = GUI_GetItemCount%(id)
+    IF index >= 0 AND index <= cnt THEN
+        GUI_Controls(id).SelectedIndex = index
+    END IF
+END SUB
+
+FUNCTION GUI_GetSelectedText$ (id AS INTEGER)
+    IF NOT GUI_ValidId%(id) THEN GUI_GetSelectedText$ = "": EXIT FUNCTION
+    GUI_GetSelectedText$ = GUI_GetItem$(id, GUI_Controls(id).SelectedIndex)
+END FUNCTION
+
+' --- Convenience WinAPI Dialog & System Commands ---
+FUNCTION GUI_MsgBox& (title AS STRING, message AS STRING, flags AS _UNSIGNED LONG)
+    GUI_MsgBox& = Win_MessageBox&(title, message, flags)
+END FUNCTION
+
+FUNCTION GUI_OpenFile$ (title AS STRING, filterSpec AS STRING, defaultExt AS STRING)
+    GUI_OpenFile$ = Win_OpenFileDialog$(title, filterSpec, defaultExt)
+END FUNCTION
+
+FUNCTION GUI_SaveFile$ (title AS STRING, defaultName AS STRING, filterSpec AS STRING, defaultExt AS STRING)
+    GUI_SaveFile$ = Win_SaveFileDialog$(title, defaultName, filterSpec, defaultExt)
+END FUNCTION
+
+SUB GUI_SetTopMost (enableTopMost AS INTEGER)
+    GUI_Form.TopMost = enableTopMost
+    Win_SetWindowTopMost enableTopMost
+END SUB
+
+SUB GUI_Beep
+    Win_MessageBeep WIN_MB_ICONINFO
+END SUB
+
+SUB GUI_Flash
+    Win_FlashWindow -1
+END SUB
+
+' =============================================================================
+' 4. BASE64 FORM & CONTROLS SERIALIZATION / EMBEDDING
+'    Encodes the entire Form + all controls into a single Base64 payload string
+' =============================================================================
+
+FUNCTION GUI_EscapeField$ (raw AS STRING)
+    DIM res AS STRING, i AS LONG, ch AS STRING
+    res = ""
+    FOR i = 1 TO LEN(raw)
+        ch = MID$(raw, i, 1)
+        SELECT CASE ch
+            CASE "%": res = res + "%25"
+            CASE CHR$(9): res = res + "%09"
+            CASE CHR$(10): res = res + "%0A"
+            CASE CHR$(13): res = res + "%0D"
+            CASE ELSE: res = res + ch
+        END SELECT
+    NEXT i
+    GUI_EscapeField$ = res
+END FUNCTION
+
+FUNCTION GUI_UnescapeField$ (enc AS STRING)
+    DIM res AS STRING, i AS LONG, code AS STRING
+    res = ""
+    i = 1
+    DO WHILE i <= LEN(enc)
+        IF MID$(enc, i, 1) = "%" AND i + 2 <= LEN(enc) THEN
+            code = MID$(enc, i + 1, 2)
+            SELECT CASE code
+                CASE "25": res = res + "%"
+                CASE "09": res = res + CHR$(9)
+                CASE "0A": res = res + CHR$(10)
+                CASE "0D": res = res + CHR$(13)
+                CASE ELSE: res = res + "%" + code
+            END SELECT
+            i = i + 3
+        ELSE
+            res = res + MID$(enc, i, 1)
+            i = i + 1
+        END IF
+    LOOP
+    GUI_UnescapeField$ = res
+END FUNCTION
+
+FUNCTION GUI_GetTabField$ (lineStr AS STRING, fieldIdx AS INTEGER)
+    DIM cur AS INTEGER, startPos AS LONG, tabPos AS LONG
+    cur = 1
+    startPos = 1
+    DO
+        tabPos = INSTR(startPos, lineStr, CHR$(9))
+        IF cur = fieldIdx THEN
+            IF tabPos = 0 THEN
+                GUI_GetTabField$ = MID$(lineStr, startPos)
+            ELSE
+                GUI_GetTabField$ = MID$(lineStr, startPos, tabPos - startPos)
+            END IF
+            EXIT FUNCTION
+        END IF
+        IF tabPos = 0 THEN EXIT DO
+        startPos = tabPos + 1
+        cur = cur + 1
+    LOOP
+    GUI_GetTabField$ = ""
+END FUNCTION
+
+FUNCTION GUI_SaveFormB64$
+    DIM buf AS STRING, t AS STRING, nl AS STRING
+    t = CHR$(9)
+    nl = CHR$(10)
+
+    ' Header line: QBF1 <tab> Title <tab> W <tab> H <tab> ThemeId <tab> Resizable <tab> TopMost
+    buf = "QBF1" + t + GUI_EscapeField$(RTRIM$(GUI_Form.Title)) + t + _TRIM$(STR$(GUI_Form.Width)) + t + _TRIM$(STR$(GUI_Form.Height)) + t + _TRIM$(STR$(GUI_Form.ThemeId)) + t + _TRIM$(STR$(GUI_Form.Resizable)) + t + _TRIM$(STR$(GUI_Form.TopMost)) + nl
+
+    DIM i AS INTEGER
+    FOR i = 1 TO GUI_CtrlCount
+        IF GUI_Controls(i).InUse THEN
+            buf = buf + "C" + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).CtrlType)) + t
+            buf = buf + GUI_EscapeField$(RTRIM$(GUI_Controls(i).Name)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).X)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).Y)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).W)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).H)) + t
+            buf = buf + GUI_EscapeField$(GUI_CtrlText(i)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).Visible)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).Enabled)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).Checked)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).Value)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).MinVal)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).MaxVal)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).GroupId)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).Align)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).PasswordMode)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).UseCustomColors)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).ForeColor)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).BackColor)) + t
+            buf = buf + GUI_EscapeField$(GUI_CtrlItems(i)) + t
+            buf = buf + _TRIM$(STR$(GUI_Controls(i).SelectedIndex)) + t
+            buf = buf + GUI_EscapeField$(GUI_CtrlPicB64(i)) + nl
+        END IF
+    NEXT i
+
+    GUI_SaveFormB64$ = GUI_Base64Encode$(buf)
+END FUNCTION
+
+SUB GUI_LoadFormB64 (b64Form AS STRING, createWindow AS INTEGER)
+    IF NOT GUI_B64Ready THEN GUI_Init THEME_DARK
+    DIM raw AS STRING
+    raw = GUI_Base64Decode$(b64Form)
+    IF LEN(raw) = 0 THEN EXIT SUB
+
+    GUI_ClearAllControls
+
+    DIM posStart AS LONG, nlPos AS LONG, lineStr AS STRING, tag AS STRING
+    DIM id AS INTEGER, cType AS INTEGER, cName AS STRING
+    DIM cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, ch AS INTEGER
+    DIM cText AS STRING, picData AS STRING
+
+    posStart = 1
+    DO WHILE posStart <= LEN(raw)
+        nlPos = INSTR(posStart, raw, CHR$(10))
+        IF nlPos = 0 THEN
+            lineStr = MID$(raw, posStart)
+            posStart = LEN(raw) + 1
+        ELSE
+            lineStr = MID$(raw, posStart, nlPos - posStart)
+            posStart = nlPos + 1
+        END IF
+
+        IF LEN(lineStr) > 0 THEN
+            tag = GUI_GetTabField$(lineStr, 1)
+            IF tag = "QBF1" THEN
+                GUI_Form.Title = GUI_UnescapeField$(GUI_GetTabField$(lineStr, 2))
+                GUI_Form.Width = VAL(GUI_GetTabField$(lineStr, 3))
+                GUI_Form.Height = VAL(GUI_GetTabField$(lineStr, 4))
+                GUI_SetTheme VAL(GUI_GetTabField$(lineStr, 5))
+                GUI_Form.Resizable = VAL(GUI_GetTabField$(lineStr, 6))
+                GUI_Form.TopMost = VAL(GUI_GetTabField$(lineStr, 7))
+                IF createWindow THEN
+                    GUI_CreateForm RTRIM$(GUI_Form.Title), GUI_Form.Width, GUI_Form.Height
+                END IF
+            ELSEIF tag = "C" THEN
+                cType = VAL(GUI_GetTabField$(lineStr, 2))
+                cName = GUI_UnescapeField$(GUI_GetTabField$(lineStr, 3))
+                cx = VAL(GUI_GetTabField$(lineStr, 4))
+                cy = VAL(GUI_GetTabField$(lineStr, 5))
+                cw = VAL(GUI_GetTabField$(lineStr, 6))
+                ch = VAL(GUI_GetTabField$(lineStr, 7))
+                cText = GUI_UnescapeField$(GUI_GetTabField$(lineStr, 8))
+                id = GUI_AllocControl%(cType, cName, cx, cy, cw, ch, cText)
+                IF id > 0 THEN
+                    GUI_Controls(id).Visible = VAL(GUI_GetTabField$(lineStr, 9))
+                    GUI_Controls(id).Enabled = VAL(GUI_GetTabField$(lineStr, 10))
+                    GUI_Controls(id).Checked = VAL(GUI_GetTabField$(lineStr, 11))
+                    GUI_Controls(id).Value = VAL(GUI_GetTabField$(lineStr, 12))
+                    GUI_Controls(id).MinVal = VAL(GUI_GetTabField$(lineStr, 13))
+                    GUI_Controls(id).MaxVal = VAL(GUI_GetTabField$(lineStr, 14))
+                    GUI_Controls(id).GroupId = VAL(GUI_GetTabField$(lineStr, 15))
+                    GUI_Controls(id).Align = VAL(GUI_GetTabField$(lineStr, 16))
+                    GUI_Controls(id).PasswordMode = VAL(GUI_GetTabField$(lineStr, 17))
+                    GUI_Controls(id).UseCustomColors = VAL(GUI_GetTabField$(lineStr, 18))
+                    GUI_Controls(id).ForeColor = VAL(GUI_GetTabField$(lineStr, 19))
+                    GUI_Controls(id).BackColor = VAL(GUI_GetTabField$(lineStr, 20))
+                    GUI_CtrlItems(id) = GUI_UnescapeField$(GUI_GetTabField$(lineStr, 21))
+                    GUI_Controls(id).SelectedIndex = VAL(GUI_GetTabField$(lineStr, 22))
+                    picData = GUI_UnescapeField$(GUI_GetTabField$(lineStr, 23))
+                    IF LEN(picData) > 0 THEN GUI_SetPictureB64 id, picData
+                END IF
+            END IF
+        END IF
+    LOOP
+END SUB
+
+' =============================================================================
+' 5. INPUT HANDLING & EVENT LOOP (supports offsetX/offsetY for Editor Preview)
+' =============================================================================
+
+SUB GUI_Update (offsetX AS INTEGER, offsetY AS INTEGER)
+    DIM mx AS INTEGER, my AS INTEGER, mb AS INTEGER, wheel AS INTEGER
+    mx = GUI_LastMouseX
+    my = GUI_LastMouseY
+    mb = GUI_LastMouseBtn
+    wheel = 0
+
+    DO WHILE _MOUSEINPUT
+        mx = _MOUSEX - offsetX
+        my = _MOUSEY - offsetY
+        mb = _MOUSEBUTTON(1)
+        wheel = wheel + _MOUSEWHEEL
+    LOOP
+
+    GUI_UpdateInput mx, my, mb, wheel
+END SUB
+
+SUB GUI_UpdateInput (mx AS INTEGER, my AS INTEGER, mb AS INTEGER, wheel AS INTEGER)
+    DIM clicked AS INTEGER, released AS INTEGER
+    clicked = (mb AND NOT GUI_LastMouseBtn)
+    released = (NOT mb AND GUI_LastMouseBtn)
+    GUI_LastMouseX = mx
+    GUI_LastMouseY = my
+    GUI_LastMouseBtn = mb
+
+    DIM i AS INTEGER, hitId AS INTEGER, hitEnabled AS INTEGER
+    DIM itemH AS INTEGER, itemCnt AS INTEGER, idx AS INTEGER
+    DIM relX AS DOUBLE, frac AS DOUBLE, newVal AS DOUBLE
+    DIM cursorWanted AS LONG
+    cursorWanted = WIN_IDC_ARROW
+
+    ' Handle active open dropdown popup first
+    IF GUI_OpenDropId > 0 THEN
+        IF GUI_ValidId%(GUI_OpenDropId) THEN
+            DIM dId AS INTEGER
+            dId = GUI_OpenDropId
+            itemCnt = GUI_GetItemCount%(dId)
+            itemH = 22
+            IF clicked THEN
+                IF mx >= GUI_Controls(dId).X AND mx <= GUI_Controls(dId).X + GUI_Controls(dId).W AND my >= GUI_Controls(dId).Y + GUI_Controls(dId).H AND my <= GUI_Controls(dId).Y + GUI_Controls(dId).H + itemCnt * itemH THEN
+                    idx = ((my - (GUI_Controls(dId).Y + GUI_Controls(dId).H)) \ itemH) + 1
+                    IF idx >= 1 AND idx <= itemCnt THEN
+                        GUI_Controls(dId).SelectedIndex = idx
+                        IF GUI_EventsEnabled THEN GUI_OnChange dId
+                    END IF
+                    GUI_Controls(dId).DropOpen = 0
+                    GUI_OpenDropId = 0
+                    EXIT SUB
+                ELSE
+                    GUI_Controls(dId).DropOpen = 0
+                    GUI_OpenDropId = 0
+                END IF
+            END IF
+        ELSE
+            GUI_OpenDropId = 0
+        END IF
+    END IF
+
+    ' Handle active slider dragging
+    IF GUI_ActiveSliderId > 0 THEN
+        IF mb AND GUI_ValidId%(GUI_ActiveSliderId) THEN
+            DIM sId AS INTEGER
+            sId = GUI_ActiveSliderId
+            relX = mx - (GUI_Controls(sId).X + 8)
+            IF GUI_Controls(sId).W > 16 THEN
+                frac = relX / (GUI_Controls(sId).W - 16)
+            ELSE
+                frac = 0
+            END IF
+            IF frac < 0 THEN frac = 0
+            IF frac > 1 THEN frac = 1
+            newVal = GUI_Controls(sId).MinVal + frac * (GUI_Controls(sId).MaxVal - GUI_Controls(sId).MinVal)
+            IF newVal <> GUI_Controls(sId).Value THEN
+                GUI_Controls(sId).Value = newVal
+                IF GUI_EventsEnabled THEN GUI_OnChange sId
+            END IF
+            cursorWanted = WIN_IDC_HAND
+        ELSE
+            GUI_ActiveSliderId = 0
+        END IF
+    END IF
+
+    ' Find top-most hovered control (reverse z-order)
+    hitId = 0
+    FOR i = GUI_CtrlCount TO 1 STEP -1
+        IF GUI_Controls(i).InUse AND GUI_Controls(i).Visible THEN
+            GUI_Controls(i).Hovered = 0
+            IF GUI_Controls(i).CtrlType <> CTRL_FRAME THEN
+                IF mx >= GUI_Controls(i).X AND mx <= GUI_Controls(i).X + GUI_Controls(i).W AND my >= GUI_Controls(i).Y AND my <= GUI_Controls(i).Y + GUI_Controls(i).H THEN
+                    IF hitId = 0 THEN hitId = i
+                END IF
+            END IF
+        END IF
+    NEXT i
+
+    hitEnabled = 0
+    IF hitId > 0 THEN hitEnabled = GUI_Controls(hitId).Enabled
+
+    IF hitEnabled THEN
+        GUI_Controls(hitId).Hovered = -1
+        SELECT CASE GUI_Controls(hitId).CtrlType
+            CASE CTRL_TEXTBOX: cursorWanted = WIN_IDC_IBEAM
+            CASE CTRL_BUTTON, CTRL_CHECKBOX, CTRL_RADIOBUTTON, CTRL_DROPDOWN, CTRL_SLIDER, CTRL_TOGGLE
+                cursorWanted = WIN_IDC_HAND
+        END SELECT
+
+        ' Mouse wheel scrolling for ListBox
+        IF wheel <> 0 AND GUI_Controls(hitId).CtrlType = CTRL_LISTBOX THEN
+            GUI_Controls(hitId).ScrollOffset = GUI_Controls(hitId).ScrollOffset + wheel
+            itemCnt = GUI_GetItemCount%(hitId)
+            DIM visRows AS INTEGER
+            visRows = (GUI_Controls(hitId).H - 4) \ 20
+            IF visRows < 1 THEN visRows = 1
+            IF GUI_Controls(hitId).ScrollOffset > itemCnt - visRows THEN GUI_Controls(hitId).ScrollOffset = itemCnt - visRows
+            IF GUI_Controls(hitId).ScrollOffset < 0 THEN GUI_Controls(hitId).ScrollOffset = 0
+        END IF
+    END IF
+
+    ' Handle mouse press
+    IF clicked THEN
+        IF hitEnabled THEN
+            GUI_FocusedId = hitId
+            GUI_CaretTimer = TIMER
+            GUI_Controls(hitId).Pressed = -1
+
+            SELECT CASE GUI_Controls(hitId).CtrlType
+                CASE CTRL_TEXTBOX
+                    GUI_CaretPos = LEN(GUI_CtrlText(hitId))
+
+                CASE CTRL_CHECKBOX, CTRL_TOGGLE
+                    GUI_Controls(hitId).Checked = NOT GUI_Controls(hitId).Checked
+                    IF GUI_EventsEnabled THEN
+                        GUI_OnClick hitId
+                        GUI_OnChange hitId
+                    END IF
+
+                CASE CTRL_RADIOBUTTON
+                    GUI_SetChecked hitId, -1
+                    IF GUI_EventsEnabled THEN
+                        GUI_OnClick hitId
+                        GUI_OnChange hitId
+                    END IF
+
+                CASE CTRL_LISTBOX
+                    itemH = 20
+                    idx = ((my - GUI_Controls(hitId).Y - 2) \ itemH) + 1 + GUI_Controls(hitId).ScrollOffset
+                    IF idx >= 1 AND idx <= GUI_GetItemCount%(hitId) THEN
+                        GUI_Controls(hitId).SelectedIndex = idx
+                        IF GUI_EventsEnabled THEN
+                            GUI_OnClick hitId
+                            GUI_OnChange hitId
+                        END IF
+                    END IF
+
+                CASE CTRL_DROPDOWN
+                    GUI_Controls(hitId).DropOpen = NOT GUI_Controls(hitId).DropOpen
+                    IF GUI_Controls(hitId).DropOpen THEN GUI_OpenDropId = hitId ELSE GUI_OpenDropId = 0
+
+                CASE CTRL_SLIDER
+                    GUI_ActiveSliderId = hitId
+                    relX = mx - (GUI_Controls(hitId).X + 8)
+                    IF GUI_Controls(hitId).W > 16 THEN frac = relX / (GUI_Controls(hitId).W - 16) ELSE frac = 0
+                    IF frac < 0 THEN frac = 0
+                    IF frac > 1 THEN frac = 1
+                    GUI_Controls(hitId).Value = GUI_Controls(hitId).MinVal + frac * (GUI_Controls(hitId).MaxVal - GUI_Controls(hitId).MinVal)
+                    IF GUI_EventsEnabled THEN GUI_OnChange hitId
+            END SELECT
+        ELSE
+            GUI_FocusedId = 0
+        END IF
+    END IF
+
+    ' Handle mouse release (Button click fires on release inside button)
+    IF released THEN
+        FOR i = 1 TO GUI_CtrlCount
+            IF GUI_Controls(i).InUse AND GUI_Controls(i).Pressed THEN
+                GUI_Controls(i).Pressed = 0
+                IF i = hitId AND GUI_Controls(i).CtrlType = CTRL_BUTTON AND GUI_Controls(i).Enabled THEN
+                    IF GUI_EventsEnabled THEN GUI_OnClick i
+                END IF
+            END IF
+        NEXT i
+    END IF
+
+    ' Keyboard input for focused control
+    DIM k AS LONG
+    k = _KEYHIT
+    DO WHILE k <> 0
+        IF GUI_FocusedId > 0 AND GUI_ValidId%(GUI_FocusedId) THEN
+            IF GUI_Controls(GUI_FocusedId).Enabled THEN
+                IF GUI_Controls(GUI_FocusedId).CtrlType = CTRL_TEXTBOX THEN
+                    DIM txt AS STRING
+                    txt = GUI_CtrlText(GUI_FocusedId)
+                    IF GUI_CaretPos > LEN(txt) THEN GUI_CaretPos = LEN(txt)
+                    IF GUI_CaretPos < 0 THEN GUI_CaretPos = 0
+
+                    SELECT CASE k
+                        CASE 8 ' Backspace
+                            IF GUI_CaretPos > 0 THEN
+                                txt = LEFT$(txt, GUI_CaretPos - 1) + MID$(txt, GUI_CaretPos + 1)
+                                GUI_CaretPos = GUI_CaretPos - 1
+                                GUI_CtrlText(GUI_FocusedId) = txt
+                                IF GUI_EventsEnabled THEN GUI_OnChange GUI_FocusedId
+                            END IF
+                        CASE 21248 ' Delete
+                            IF GUI_CaretPos < LEN(txt) THEN
+                                txt = LEFT$(txt, GUI_CaretPos) + MID$(txt, GUI_CaretPos + 2)
+                                GUI_CtrlText(GUI_FocusedId) = txt
+                                IF GUI_EventsEnabled THEN GUI_OnChange GUI_FocusedId
+                            END IF
+                        CASE 19200 ' Left arrow
+                            IF GUI_CaretPos > 0 THEN GUI_CaretPos = GUI_CaretPos - 1
+                        CASE 19712 ' Right arrow
+                            IF GUI_CaretPos < LEN(txt) THEN GUI_CaretPos = GUI_CaretPos + 1
+                        CASE 18176 ' Home
+                            GUI_CaretPos = 0
+                        CASE 20224 ' End
+                            GUI_CaretPos = LEN(txt)
+                        CASE 32 TO 126
+                            txt = LEFT$(txt, GUI_CaretPos) + CHR$(k) + MID$(txt, GUI_CaretPos + 1)
+                            GUI_CaretPos = GUI_CaretPos + 1
+                            GUI_CtrlText(GUI_FocusedId) = txt
+                            IF GUI_EventsEnabled THEN GUI_OnChange GUI_FocusedId
+                    END SELECT
+                    GUI_CaretTimer = TIMER
+                ELSEIF GUI_Controls(GUI_FocusedId).CtrlType = CTRL_BUTTON AND (k = 13 OR k = 32) THEN
+                    IF GUI_EventsEnabled THEN GUI_OnClick GUI_FocusedId
+                END IF
+                IF GUI_EventsEnabled THEN GUI_OnKeyPress GUI_FocusedId, k
+            END IF
+        END IF
+        k = _KEYHIT
+    LOOP
+
+    Win_SetCursor cursorWanted
+END SUB
+
+' =============================================================================
+' 6. RENDERING ENGINE (renders Form + all controls at offsetX, offsetY)
+' =============================================================================
+
+SUB GUI_DrawTextClipped (x AS INTEGER, y AS INTEGER, maxW AS INTEGER, txt AS STRING, fg AS _UNSIGNED LONG, alignMode AS INTEGER)
+    IF LEN(txt) = 0 OR maxW <= 0 THEN EXIT SUB
+    DIM disp AS STRING
+    disp = txt
+    DO WHILE _PRINTWIDTH(disp) > maxW AND LEN(disp) > 0
+        disp = LEFT$(disp, LEN(disp) - 1)
+    LOOP
+    IF LEN(disp) = 0 THEN EXIT SUB
+
+    DIM drawX AS INTEGER, tw AS INTEGER
+    tw = _PRINTWIDTH(disp)
+    SELECT CASE alignMode
+        CASE ALIGN_CENTER: drawX = x + (maxW - tw) \ 2
+        CASE ALIGN_RIGHT: drawX = x + maxW - tw
+        CASE ELSE: drawX = x
+    END SELECT
+
+    COLOR fg, _RGBA32(0, 0, 0, 0)
+    _PRINTMODE _KEEPBACKGROUND
+    _PRINTSTRING (drawX, y), disp
+END SUB
+
+SUB GUI_Render (offsetX AS INTEGER, offsetY AS INTEGER)
+    ' Fill form background
+    LINE (offsetX, offsetY)-(offsetX + GUI_Form.Width - 1, offsetY + GUI_Form.Height - 1), GUI_Form.BackColor, BF
+
+    DIM i AS INTEGER
+    ' First pass: Frames (containers behind other controls)
+    FOR i = 1 TO GUI_CtrlCount
+        IF GUI_Controls(i).InUse AND GUI_Controls(i).Visible AND GUI_Controls(i).CtrlType = CTRL_FRAME THEN
+            GUI_DrawControl i, offsetX, offsetY
+        END IF
+    NEXT i
+
+    ' Second pass: All non-frame controls
+    FOR i = 1 TO GUI_CtrlCount
+        IF GUI_Controls(i).InUse AND GUI_Controls(i).Visible AND GUI_Controls(i).CtrlType <> CTRL_FRAME THEN
+            GUI_DrawControl i, offsetX, offsetY
+        END IF
+    NEXT i
+
+    ' Third pass: Open DropDown popup list on top of everything
+    IF GUI_OpenDropId > 0 AND GUI_ValidId%(GUI_OpenDropId) THEN
+        IF GUI_Controls(GUI_OpenDropId).Visible AND GUI_Controls(GUI_OpenDropId).DropOpen THEN
+            GUI_DrawDropPopup GUI_OpenDropId, offsetX, offsetY
+        END IF
+    END IF
+END SUB
+
+SUB GUI_DrawControl (id AS INTEGER, ox AS INTEGER, oy AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
+    DIM x2 AS INTEGER, y2 AS INTEGER
+    x = ox + GUI_Controls(id).X
+    y = oy + GUI_Controls(id).Y
+    w = GUI_Controls(id).W
+    h = GUI_Controls(id).H
+    x2 = x + w - 1
+    y2 = y + h - 1
+
+    DIM bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, borderCol AS _UNSIGNED LONG
+    IF GUI_Controls(id).UseCustomColors THEN
+        bg = GUI_Controls(id).BackColor
+        fg = GUI_Controls(id).ForeColor
+    ELSE
+        bg = GUI_Theme.CtrlBg
+        fg = GUI_Theme.FormFg
+    END IF
+
+    IF NOT GUI_Controls(id).Enabled THEN
+        bg = GUI_Theme.DisabledBg
+        fg = GUI_Theme.DisabledFg
+    END IF
+
+    IF GUI_FocusedId = id THEN borderCol = GUI_Theme.CtrlFocusBorder ELSE borderCol = GUI_Theme.CtrlBorder
+
+    DIM fh AS INTEGER
+    fh = _FONTHEIGHT
+
+    SELECT CASE GUI_Controls(id).CtrlType
+        CASE CTRL_BUTTON
+            IF GUI_Controls(id).Enabled THEN
+                IF GUI_Controls(id).Pressed THEN
+                    bg = GUI_Theme.CtrlPressBg
+                ELSEIF GUI_Controls(id).Hovered THEN
+                    bg = GUI_Theme.CtrlHoverBg
+                END IF
+            END IF
+            LINE (x, y)-(x2, y2), bg, BF
+            LINE (x, y)-(x2, y2), borderCol, B
+            IF GUI_Form.ThemeId = THEME_CLASSIC THEN
+                IF GUI_Controls(id).Pressed THEN
+                    LINE (x + 1, y + 1)-(x2 - 1, y + 1), _RGB32(100, 100, 100)
+                    LINE (x + 1, y + 1)-(x + 1, y2 - 1), _RGB32(100, 100, 100)
+                ELSE
+                    LINE (x + 1, y + 1)-(x2 - 1, y + 1), _RGB32(255, 255, 255)
+                    LINE (x + 1, y + 1)-(x + 1, y2 - 1), _RGB32(255, 255, 255)
+                END IF
+            END IF
+            GUI_DrawTextClipped x + 6, y + (h - fh) \ 2, w - 12, GUI_CtrlText(id), fg, GUI_Controls(id).Align
+
+        CASE CTRL_LABEL
+            IF GUI_Controls(id).UseCustomColors THEN
+                LINE (x, y)-(x2, y2), bg, BF
+            END IF
+            GUI_DrawTextClipped x + 2, y + (h - fh) \ 2, w - 4, GUI_CtrlText(id), fg, GUI_Controls(id).Align
+
+        CASE CTRL_TEXTBOX
+            DIM inBg AS _UNSIGNED LONG, inFg AS _UNSIGNED LONG
+            IF GUI_Controls(id).UseCustomColors THEN
+                inBg = bg: inFg = fg
+            ELSE
+                inBg = GUI_Theme.InputBg: inFg = GUI_Theme.InputFg
+            END IF
+            IF NOT GUI_Controls(id).Enabled THEN inBg = GUI_Theme.DisabledBg: inFg = GUI_Theme.DisabledFg
+            LINE (x, y)-(x2, y2), inBg, BF
+            LINE (x, y)-(x2, y2), borderCol, B
+
+            DIM showTxt AS STRING
+            IF GUI_Controls(id).PasswordMode THEN
+                showTxt = STRING$(LEN(GUI_CtrlText(id)), "*")
+            ELSE
+                showTxt = GUI_CtrlText(id)
+            END IF
+            GUI_DrawTextClipped x + 6, y + (h - fh) \ 2, w - 12, showTxt, inFg, ALIGN_LEFT
+
+            ' Blinking caret when focused
+            IF GUI_FocusedId = id AND GUI_Controls(id).Enabled THEN
+                IF INT((TIMER - GUI_CaretTimer) * 2) MOD 2 = 0 THEN
+                    DIM preCaret AS STRING, caretX AS INTEGER
+                    preCaret = LEFT$(showTxt, GUI_CaretPos)
+                    caretX = x + 6 + _PRINTWIDTH(preCaret)
+                    IF caretX < x2 - 3 THEN
+                        LINE (caretX, y + 4)-(caretX, y2 - 4), GUI_Theme.Accent
+                    END IF
+                END IF
+            END IF
+
+        CASE CTRL_CHECKBOX
+            DIM boxY AS INTEGER
+            boxY = y + (h - 16) \ 2
+            IF GUI_Controls(id).Checked THEN
+                LINE (x, boxY)-(x + 15, boxY + 15), GUI_Theme.Accent, BF
+                LINE (x, boxY)-(x + 15, boxY + 15), GUI_Theme.Accent, B
+                IF GUI_ImgCheck < -1 THEN
+                    _PUTIMAGE (x + 2, boxY + 2), GUI_ImgCheck
+                END IF
+            ELSE
+                LINE (x, boxY)-(x + 15, boxY + 15), GUI_Theme.InputBg, BF
+                LINE (x, boxY)-(x + 15, boxY + 15), borderCol, B
+            END IF
+            GUI_DrawTextClipped x + 22, y + (h - fh) \ 2, w - 24, GUI_CtrlText(id), fg, ALIGN_LEFT
+
+        CASE CTRL_RADIOBUTTON
+            DIM rCy AS INTEGER
+            rCy = y + h \ 2
+            CIRCLE (x + 8, rCy), 7, borderCol
+            IF GUI_Controls(id).Checked THEN
+                CIRCLE (x + 8, rCy), 7, GUI_Theme.Accent
+                IF GUI_ImgRadio < -1 THEN
+                    _PUTIMAGE (x + 2, rCy - 6), GUI_ImgRadio
+                ELSE
+                    LINE (x + 5, rCy - 3)-(x + 11, rCy + 3), GUI_Theme.Accent, BF
+                END IF
+            END IF
+            GUI_DrawTextClipped x + 22, y + (h - fh) \ 2, w - 24, GUI_CtrlText(id), fg, ALIGN_LEFT
+
+        CASE CTRL_FRAME
+            DIM topY AS INTEGER
+            topY = y + fh \ 2
+            LINE (x, topY)-(x2, y2), GUI_Theme.FrameBorder, B
+            IF LEN(GUI_CtrlText(id)) > 0 THEN
+                DIM titleW AS INTEGER
+                titleW = _PRINTWIDTH(GUI_CtrlText(id)) + 8
+                LINE (x + 10, y)-(x + 10 + titleW, y + fh), GUI_Form.BackColor, BF
+                GUI_DrawTextClipped x + 14, y, w - 24, GUI_CtrlText(id), fg, ALIGN_LEFT
+            END IF
+
+        CASE CTRL_LISTBOX
+            LINE (x, y)-(x2, y2), GUI_Theme.InputBg, BF
+            LINE (x, y)-(x2, y2), borderCol, B
+            DIM itemCnt AS INTEGER, rowH AS INTEGER, rowY AS INTEGER, idx AS INTEGER
+            itemCnt = GUI_GetItemCount%(id)
+            rowH = 20
+            rowY = y + 2
+            FOR idx = 1 + GUI_Controls(id).ScrollOffset TO itemCnt
+                IF rowY + rowH > y2 THEN EXIT FOR
+                IF idx = GUI_Controls(id).SelectedIndex THEN
+                    LINE (x + 2, rowY)-(x2 - 2, rowY + rowH - 1), GUI_Theme.Accent, BF
+                    GUI_DrawTextClipped x + 6, rowY + (rowH - fh) \ 2, w - 12, GUI_GetItem$(id, idx), GUI_Theme.AccentText, ALIGN_LEFT
+                ELSE
+                    GUI_DrawTextClipped x + 6, rowY + (rowH - fh) \ 2, w - 12, GUI_GetItem$(id, idx), GUI_Theme.InputFg, ALIGN_LEFT
+                END IF
+                rowY = rowY + rowH
+            NEXT idx
+
+        CASE CTRL_DROPDOWN
+            LINE (x, y)-(x2, y2), GUI_Theme.InputBg, BF
+            LINE (x, y)-(x2, y2), borderCol, B
+            LINE (x2 - 22, y + 1)-(x2 - 1, y2 - 1), bg, BF
+            LINE (x2 - 22, y)-(x2 - 22, y2), borderCol
+            IF GUI_ImgDown < -1 THEN
+                _PUTIMAGE (x2 - 17, y + (h - 12) \ 2), GUI_ImgDown
+            END IF
+            DIM selTxt AS STRING
+            selTxt = GUI_GetSelectedText$(id)
+            IF LEN(selTxt) = 0 THEN selTxt = GUI_CtrlText(id)
+            GUI_DrawTextClipped x + 6, y + (h - fh) \ 2, w - 30, selTxt, GUI_Theme.InputFg, ALIGN_LEFT
+
+        CASE CTRL_SLIDER
+            DIM trackY AS INTEGER, frac AS DOUBLE, thumbX AS INTEGER
+            trackY = y + h \ 2
+            LINE (x + 8, trackY - 2)-(x2 - 8, trackY + 2), GUI_Theme.CtrlBorder, BF
+            IF GUI_Controls(id).MaxVal > GUI_Controls(id).MinVal THEN
+                frac = (GUI_Controls(id).Value - GUI_Controls(id).MinVal) / (GUI_Controls(id).MaxVal - GUI_Controls(id).MinVal)
+            ELSE
+                frac = 0
+            END IF
+            IF frac < 0 THEN frac = 0
+            IF frac > 1 THEN frac = 1
+            thumbX = x + 8 + INT(frac * (w - 16))
+            LINE (x + 8, trackY - 2)-(thumbX, trackY + 2), GUI_Theme.Accent, BF
+            LINE (thumbX - 6, trackY - 8)-(thumbX + 6, trackY + 8), GUI_Theme.AccentText, BF
+            LINE (thumbX - 6, trackY - 8)-(thumbX + 6, trackY + 8), GUI_Theme.Accent, B
+
+        CASE CTRL_PROGRESSBAR
+            LINE (x, y)-(x2, y2), GUI_Theme.InputBg, BF
+            LINE (x, y)-(x2, y2), borderCol, B
+            DIM pFrac AS DOUBLE, fillW AS INTEGER
+            IF GUI_Controls(id).MaxVal > GUI_Controls(id).MinVal THEN
+                pFrac = (GUI_Controls(id).Value - GUI_Controls(id).MinVal) / (GUI_Controls(id).MaxVal - GUI_Controls(id).MinVal)
+            ELSE
+                pFrac = 0
+            END IF
+            IF pFrac < 0 THEN pFrac = 0
+            IF pFrac > 1 THEN pFrac = 1
+            fillW = INT(pFrac * (w - 4))
+            IF fillW > 0 THEN
+                LINE (x + 2, y + 2)-(x + 2 + fillW, y2 - 2), GUI_Theme.Accent, BF
+            END IF
+            DIM pctTxt AS STRING
+            pctTxt = _TRIM$(STR$(INT(pFrac * 100 + 0.5))) + "%"
+            GUI_DrawTextClipped x + 4, y + (h - fh) \ 2, w - 8, pctTxt, GUI_Theme.FormFg, ALIGN_CENTER
+
+        CASE CTRL_PICTUREBOX
+            LINE (x, y)-(x2, y2), GUI_Theme.InputBg, BF
+            IF GUI_Controls(id).ImageHandle < -1 THEN
+                _PUTIMAGE (x + 2, y + 2)-(x2 - 2, y2 - 2), GUI_Controls(id).ImageHandle
+            ELSE
+                LINE (x + 2, y + 2)-(x2 - 2, y2 - 2), GUI_Theme.FrameBorder
+                LINE (x2 - 2, y + 2)-(x + 2, y2 - 2), GUI_Theme.FrameBorder
+                GUI_DrawTextClipped x + 4, y + (h - fh) \ 2, w - 8, "PictureBox", GUI_Theme.DisabledFg, ALIGN_CENTER
+            END IF
+            LINE (x, y)-(x2, y2), borderCol, B
+
+        CASE CTRL_TOGGLE
+            DIM tY AS INTEGER, pillCol AS _UNSIGNED LONG, knobX AS INTEGER
+            tY = y + (h - 20) \ 2
+            IF GUI_Controls(id).Checked THEN
+                pillCol = GUI_Theme.Accent
+                knobX = x + 22
+            ELSE
+                pillCol = GUI_Theme.CtrlBorder
+                knobX = x + 4
+            END IF
+            LINE (x, tY)-(x + 38, tY + 19), pillCol, BF
+            LINE (knobX, tY + 3)-(knobX + 12, tY + 16), _RGB32(255, 255, 255), BF
+            GUI_DrawTextClipped x + 46, y + (h - fh) \ 2, w - 48, GUI_CtrlText(id), fg, ALIGN_LEFT
+    END SELECT
+END SUB
+
+SUB GUI_DrawDropPopup (id AS INTEGER, ox AS INTEGER, oy AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, itemH AS INTEGER, itemCnt AS INTEGER, idx AS INTEGER
+    DIM fh AS INTEGER
+    fh = _FONTHEIGHT
+    itemH = 22
+    itemCnt = GUI_GetItemCount%(id)
+    IF itemCnt = 0 THEN EXIT SUB
+
+    x = ox + GUI_Controls(id).X
+    y = oy + GUI_Controls(id).Y + GUI_Controls(id).H
+    w = GUI_Controls(id).W
+
+    LINE (x, y)-(x + w - 1, y + itemCnt * itemH), GUI_Theme.InputBg, BF
+    LINE (x, y)-(x + w - 1, y + itemCnt * itemH), GUI_Theme.CtrlFocusBorder, B
+
+    FOR idx = 1 TO itemCnt
+        DIM ry AS INTEGER
+        ry = y + (idx - 1) * itemH
+        IF idx = GUI_Controls(id).SelectedIndex THEN
+            LINE (x + 1, ry + 1)-(x + w - 2, ry + itemH - 1), GUI_Theme.Accent, BF
+            GUI_DrawTextClipped x + 6, ry + (itemH - fh) \ 2, w - 12, GUI_GetItem$(id, idx), GUI_Theme.AccentText, ALIGN_LEFT
+        ELSE
+            GUI_DrawTextClipped x + 6, ry + (itemH - fh) \ 2, w - 12, GUI_GetItem$(id, idx), GUI_Theme.InputFg, ALIGN_LEFT
+        END IF
+    NEXT idx
+END SUB
